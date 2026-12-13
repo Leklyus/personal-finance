@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,13 +9,16 @@
 <header>
     <h1>Личные финансы</h1>
     <nav>
-        <a href="/accounts">Счета</a>
-        <a href="/categories">Категории</a>
-        <a href="/operations">Операции</a>
-        <a href="/import">Импорт</a>
-        <a href="/budgets">Бюджеты</a>
-        <a href="/reports/monthly">Отчёты</a>
+        <a th:href="@{/accounts}">Счета</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/operations}">Операции</a>
+        <a th:href="@{/import}">Импорт</a>
+        <a th:href="@{/budgets}">Бюджеты</a>
+        <a th:href="@{/reports/monthly}">Отчёты</a>
     </nav>
+    <form th:action="@{/logout}" method="post" style="display: inline;">
+        <button type="submit">Выйти</button>
+    </form>
 </header>
 <main>
     <h2>Добро пожаловать</h2>
