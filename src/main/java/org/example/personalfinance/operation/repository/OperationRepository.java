@@ -7,10 +7,13 @@ import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 public interface OperationRepository extends JpaRepository<Operation, Long> {
 
     List<Operation> findByUserIdAndAccountIdOrderByOperationDateDesc(Long userId, Long accountId);
+
+    List<Operation> findByUserIdAndTransferGroupId(Long userId, UUID transferGroupId);
 
     List<Operation> findByUserIdOrderByOperationDateDesc(Long userId);
 
@@ -56,4 +59,9 @@ public interface OperationRepository extends JpaRepository<Operation, Long> {
     List<Operation> findTransferCandidates(@Param("userId") Long userId,
                                             @Param("accountId") Long accountId,
                                             @Param("date") LocalDate date);
+
+    @Query("SELECT o FROM Operation o " +
+           "WHERE o.userId = :userId AND o.transferGroupId IS NULL AND o.type <> 'TRANSFER' " +
+           "ORDER BY o.operationDate, o.id")
+    List<Operation> findUnassignedForTransfer(@Param("userId") Long userId);
 }

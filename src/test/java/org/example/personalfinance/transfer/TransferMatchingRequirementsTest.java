@@ -1,0 +1,265 @@
+package org.example.personalfinance.transfer;
+
+import org.example.personalfinance.account.entity.Account;
+import org.example.personalfinance.category.entity.Category;
+import org.example.personalfinance.operation.entity.Operation;
+import org.example.personalfinance.operation.repository.OperationRepository;
+import org.example.personalfinance.transfer.entity.TransferGroup;
+import org.example.personalfinance.transfer.repository.TransferGroupRepository;
+import org.example.personalfinance.transfer.service.TransferMatcher;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Проверяет требования раздела 4.7 «Переводы между своими счетами»:
+ * автоматический поиск пар, пометка type=TRANSFER + transfer_group_id,
+ * обнуление категории, разрыв пары.
+ *
+ * <p>Существующий {@code TransferMatcherTest} не затрагивается — это отдельный класс.
+ */
+class TransferMatchingRequirementsTest {
+
+    private OperationRepository operationRepository;
+    private TransferGroupRepository transferGroupRepository;
+    private TransferMatcher matcher;
+
+    private final Long userId = 1L;
+    private Account accountA;
+    private Account accountB;
+
+    @BeforeEach
+    void setUp() {
+        operationRepository = Mockito.mock(OperationRepository.class);
+        transferGroupRepository = Mockito.mock(TransferGroupRepository.class);
+        matcher = new TransferMatcher(operationRepository, transferGroupRepository);
+
+        accountA = account(10L, userId, "Кошелёк");
+        accountB = account(20L, userId, "Карта");
+
+        // save(group) имитирует @PrePersist: проставляет UUID и возвращает объект
+        Mockito.when(transferGroupRepository.save(Mockito.any(TransferGroup.class)))
+                .thenAnswer(inv -> {
+                    TransferGroup g = inv.getArgument(0);
+                    if (g.getId() == null) {
+                        g.setId(UUID.randomUUID());
+                    }
+                    return g;
+                });
+    }
+
+    // ---------- 4.7.2: критерии поиска пар ----------
+
+    @Test
+    void matchesDebitAndCreditOnSameDateDifferentAccounts() {
+        Operation debit = operation(1L, -5000, "Перевод на карту", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Operation credit = operation(2L, 5000, "Перевод с кошелька", LocalDate.of(2026, 6, 1), accountB, "INCOME");
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit, credit)));
+
+        matcher.matchTransfers(userId);
+
+        assertThat(debit.getType()).isEqualTo("TRANSFER");
+        assertThat(credit.getType()).isEqualTo("TRANSFER");
+        assertThat(debit.getTransferGroupId()).isNotNull();
+        assertThat(debit.getTransferGroupId()).isEqualTo(credit.getTransferGroupId());
+    }
+
+    @Test
+    void matchesOperationsWithOneDayDifference() {
+        Operation debit = operation(1L, -3000, "Списание", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Operation credit = operation(2L, 3000, "Зачисление", LocalDate.of(2026, 6, 2), accountB, "INCOME");
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit, credit)));
+
+        matcher.matchTransfers(userId);
+
+        assertThat(debit.getType()).isEqualTo("TRANSFER");
+        assertThat(credit.getType()).isEqualTo("TRANSFER");
+    }
+
+    @Test
+    void doesNotMatchWhenDatesDifferMoreThanOneDay() {
+        Operation debit = operation(1L, -3000, "Списание", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Operation credit = operation(2L, 3000, "Зачисление", LocalDate.of(2026, 6, 3), accountB, "INCOME");
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit, credit)));
+
+        matcher.matchTransfers(userId);
+
+        assertThat(debit.getType()).isEqualTo("EXPENSE");
+        assertThat(credit.getType()).isEqualTo("INCOME");
+        assertThat(debit.getTransferGroupId()).isNull();
+        assertThat(credit.getTransferGroupId()).isNull();
+    }
+
+    @Test
+    void doesNotMatchDifferentAmounts() {
+        Operation debit = operation(1L, -3000, "Списание", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Operation credit = operation(2L, 2500, "Зачисление", LocalDate.of(2026, 6, 1), accountB, "INCOME");
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit, credit)));
+
+        matcher.matchTransfers(userId);
+
+        assertThat(debit.getType()).isEqualTo("EXPENSE");
+        assertThat(credit.getType()).isEqualTo("INCOME");
+    }
+
+    @Test
+    void doesNotMatchSameAccount() {
+        Operation debit = operation(1L, -3000, "Списание", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Operation credit = operation(2L, 3000, "Зачисление", LocalDate.of(2026, 6, 1), accountA, "INCOME");
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit, credit)));
+
+        matcher.matchTransfers(userId);
+
+        assertThat(debit.getType()).isEqualTo("EXPENSE");
+        assertThat(credit.getType()).isEqualTo("INCOME");
+    }
+
+    @Test
+    void doesNotMatchTwoExpenses() {
+        Operation debit1 = operation(1L, -3000, "Списание 1", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Operation debit2 = operation(2L, -3000, "Списание 2", LocalDate.of(2026, 6, 1), accountB, "EXPENSE");
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit1, debit2)));
+
+        matcher.matchTransfers(userId);
+
+        assertThat(debit1.getType()).isEqualTo("EXPENSE");
+        assertThat(debit2.getType()).isEqualTo("EXPENSE");
+    }
+
+    // ---------- 4.7.2.3: пометка пары ----------
+
+    @Test
+    void marksBothOperationsAsTransferAndClearsCategory() {
+        Category category = new Category();
+        Operation debit = operation(1L, -5000, "Списание", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        debit.setCategory(category);
+        Operation credit = operation(2L, 5000, "Зачисление", LocalDate.of(2026, 6, 1), accountB, "INCOME");
+        credit.setCategory(category);
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit, credit)));
+
+        matcher.matchTransfers(userId);
+
+        assertThat(debit.getCategory()).isNull();
+        assertThat(credit.getCategory()).isNull();
+    }
+
+    @Test
+    void createsOneTransferGroupPerPair() {
+        Operation debit = operation(1L, -5000, "Списание", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Operation credit = operation(2L, 5000, "Зачисление", LocalDate.of(2026, 6, 1), accountB, "INCOME");
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit, credit)));
+
+        matcher.matchTransfers(userId);
+
+        ArgumentCaptor<TransferGroup> captor = ArgumentCaptor.forClass(TransferGroup.class);
+        Mockito.verify(transferGroupRepository, Mockito.times(1)).save(captor.capture());
+        assertThat(captor.getValue().getUserId()).isEqualTo(userId);
+    }
+
+    // ---------- 4.7.2.2: жадное сопоставление, приоритет одинаковой даты ----------
+
+    @Test
+    void prefersSameDatePairOverOneDayDifference() {
+        // debit на 2026-06-01; creditSameDate на 2026-06-01; creditNextDay на 2026-06-02
+        Operation debit = operation(1L, -4000, "Списание", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Operation creditSameDate = operation(2L, 4000, "В тот же день", LocalDate.of(2026, 6, 1), accountB, "INCOME");
+        Operation creditNextDay = operation(3L, 4000, "На следующий день", LocalDate.of(2026, 6, 2), accountB, "INCOME");
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit, creditSameDate, creditNextDay)));
+
+        matcher.matchTransfers(userId);
+
+        assertThat(debit.getType()).isEqualTo("TRANSFER");
+        assertThat(creditSameDate.getType()).isEqualTo("TRANSFER");
+        assertThat(creditNextDay.getType()).isEqualTo("INCOME");
+        assertThat(debit.getTransferGroupId()).isEqualTo(creditSameDate.getTransferGroupId());
+    }
+
+    @Test
+    void matchesTwoIndependentPairs() {
+        Operation debit1 = operation(1L, -1000, "Д1", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Operation credit1 = operation(2L, 1000, "К1", LocalDate.of(2026, 6, 1), accountB, "INCOME");
+        Operation debit2 = operation(3L, -2000, "Д2", LocalDate.of(2026, 6, 5), accountA, "EXPENSE");
+        Operation credit2 = operation(4L, 2000, "К2", LocalDate.of(2026, 6, 5), accountB, "INCOME");
+        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
+                .thenReturn(new ArrayList<>(List.of(debit1, credit1, debit2, credit2)));
+
+        matcher.matchTransfers(userId);
+
+        assertThat(debit1.getTransferGroupId()).isEqualTo(credit1.getTransferGroupId());
+        assertThat(debit2.getTransferGroupId()).isEqualTo(credit2.getTransferGroupId());
+        assertThat(debit1.getTransferGroupId()).isNotEqualTo(debit2.getTransferGroupId());
+    }
+
+    // ---------- 4.7.1: разрыв пары ----------
+
+    @Test
+    void breakTransferRestoresBothOperationsAndClearsGroup() {
+        UUID groupId = UUID.randomUUID();
+        Operation debit = operation(1L, -5000, "Списание", LocalDate.of(2026, 6, 1), accountA, "TRANSFER");
+        debit.setTransferGroupId(groupId);
+        Operation credit = operation(2L, 5000, "Зачисление", LocalDate.of(2026, 6, 1), accountB, "TRANSFER");
+        credit.setTransferGroupId(groupId);
+
+        Mockito.when(operationRepository.findById(1L)).thenReturn(java.util.Optional.of(debit));
+        Mockito.when(operationRepository.findByUserIdAndTransferGroupId(userId, groupId))
+                .thenReturn(List.of(debit, credit));
+
+        matcher.breakTransfer(1L);
+
+        assertThat(debit.getType()).isEqualTo("EXPENSE");
+        assertThat(credit.getType()).isEqualTo("INCOME");
+        assertThat(debit.getTransferGroupId()).isNull();
+        assertThat(credit.getTransferGroupId()).isNull();
+    }
+
+    @Test
+    void breakTransferIgnoresNonTransferOperation() {
+        Operation expense = operation(1L, -5000, "Обычный расход", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
+        Mockito.when(operationRepository.findById(1L)).thenReturn(java.util.Optional.of(expense));
+
+        matcher.breakTransfer(1L);
+
+        assertThat(expense.getType()).isEqualTo("EXPENSE");
+        Mockito.verify(operationRepository, Mockito.never())
+                .findByUserIdAndTransferGroupId(Mockito.anyLong(), Mockito.any());
+    }
+
+    // ---------- helpers ----------
+
+    private static Account account(Long id, Long userId, String name) {
+        Account a = new Account();
+        a.setId(id);
+        a.setUserId(userId);
+        a.setName(name);
+        return a;
+    }
+
+    private static Operation operation(Long id, long amount, String description,
+                                       LocalDate date, Account account, String type) {
+        Operation op = new Operation();
+        op.setId(id);
+        op.setUserId(1L);
+        op.setAccount(account);
+        op.setAmount(BigDecimal.valueOf(amount));
+        op.setDescription(description);
+        op.setOperationDate(date);
+        op.setType(type);
+        return op;
+    }
+}
