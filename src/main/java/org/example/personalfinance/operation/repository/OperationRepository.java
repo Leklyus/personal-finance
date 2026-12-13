@@ -10,7 +10,9 @@ import java.util.List;
 
 public interface OperationRepository extends JpaRepository<Operation, Long> {
 
-    List<Operation> findByUserIdAndAccountUserIdOrderByOperationDateDesc(Long userId, Long accountId);
+    List<Operation> findByUserIdAndAccountIdOrderByOperationDateDesc(Long userId, Long accountId);
+
+    List<Operation> findByUserIdOrderByOperationDateDesc(Long userId);
 
     List<Operation> findByUserIdAndOperationDateBetweenOrderByOperationDateDesc(Long userId, LocalDate from, LocalDate to);
 

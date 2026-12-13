@@ -18,7 +18,10 @@ public class OperationService {
 
     @Transactional(readOnly = true)
     public List<Operation> findByUserIdAndAccount(Long userId, Long accountId) {
-        return operationRepository.findByUserIdAndAccountUserIdOrderByOperationDateDesc(userId, accountId);
+        if (accountId == null) {
+            return operationRepository.findByUserIdOrderByOperationDateDesc(userId);
+        }
+        return operationRepository.findByUserIdAndAccountIdOrderByOperationDateDesc(userId, accountId);
     }
 
     @Transactional(readOnly = true)

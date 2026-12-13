@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Операции</title>
+</head>
+<body>
+<header>
+    <h1>Личные финансы</h1>
+    <nav>
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/accounts}">Счета</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/operations}">Операции</a>
+        <a th:href="@{/import}">Импорт</a>
+        <a th:href="@{/budgets}">Бюджеты</a>
+        <a th:href="@{/reports/monthly}">Отчёты</a>
+    </nav>
+    <form th:action="@{/logout}" method="post" style="display: inline;">
+        <button type="submit">Выйти</button>
+    </form>
+</header>
+<main>
+    <h2>Мои операции</h2>
+
+    <form th:action="@{/operations}" method="get">
+        <label>Счёт:
+            <select name="accountId">
+                <option value="">Все счета</option>
+                <option th:each="account : ${accounts}"
+                        th:value="${account.id}"
+                        th:text="${account.name}"
+                        th:selected="${account.id == selectedAccountId}">Наличные</option>
+            </select>
+        </label>
+        <button type="submit">Показать</button>
+    </form>
+
+    <table border="1" cellpadding="6" th:if="${not #lists.isEmpty(operations)}">
+        <thead>
+        <tr>
+            <th>Дата</th>
+            <th>Счёт</th>
+            <th>Категория</th>
+            <th>Описание</th>
+            <th>Тип</th>
+            <th>Сумма</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="operation : ${operations}">
+            <td th:text="${operation.operationDate}">2026-01-01</td>
+            <td th:text="${operation.account != null ? operation.account.name : '—'}">Наличные</td>
+            <td th:text="${operation.category != null ? operation.category.name : '—'}">Продукты</td>
+            <td th:text="${operation.description}">Покупка</td>
+            <td th:text="${operation.type == 'INCOME' ? 'Доход' : (operation.type == 'TRANSFER' ? 'Перевод' : 'Расход')}">Расход</td>
+            <td th:text="${operation.amount}">0.00</td>
+        </tr>
+        </tbody>
+    </table>
+    <p th:if="${#lists.isEmpty(operations)}">Операций пока нет. Импортируйте выписку в разделе «Импорт».</p>
+</main>
+</body>
+</html>
