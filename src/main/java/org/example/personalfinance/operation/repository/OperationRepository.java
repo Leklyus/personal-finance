@@ -26,6 +26,14 @@ public interface OperationRepository extends JpaRepository<Operation, Long> {
            "AND o.operationDate >= :from AND o.operationDate <= :to")
     BigDecimal sumExpense(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
+    @Query("SELECT COALESCE(SUM(o.amount), 0) FROM Operation o " +
+           "WHERE o.userId = :userId AND o.category.id = :categoryId AND o.type = 'EXPENSE' " +
+           "AND o.operationDate >= :from AND o.operationDate <= :to")
+    BigDecimal sumExpenseByCategory(@Param("userId") Long userId,
+                                    @Param("categoryId") Long categoryId,
+                                    @Param("from") LocalDate from,
+                                    @Param("to") LocalDate to);
+
     @Query("SELECT o FROM Operation o " +
            "WHERE o.userId = :userId AND o.account.id = :accountId AND o.operationDate = :date")
     List<Operation> findByAccountAndDate(@Param("userId") Long userId,
