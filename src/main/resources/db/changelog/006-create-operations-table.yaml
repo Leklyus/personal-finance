@@ -44,12 +44,12 @@ databaseChangeLog:
                     nullable: false
               - column:
                   name: description
-                  type: VARCHAR(1024)
+                  type: TEXT
                   constraints:
                     nullable: false
               - column:
                   name: type
-                  type: VARCHAR(16)
+                  type: TEXT
                   constraints:
                     nullable: false
               - column:

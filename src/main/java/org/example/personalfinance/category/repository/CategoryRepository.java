@@ -7,7 +7,7 @@ import java.util.Optional;
 
 public interface CategoryRepository extends JpaRepository<Category, Long> {
 
-    List<Category> findByUserIdOrderByCreatedDesc(Long userId);
+    List<Category> findByUserIdOrderByCreatedAtDesc(Long userId);
 
     Optional<Category> findByIdAndUserId(Long id, Long userId);
 

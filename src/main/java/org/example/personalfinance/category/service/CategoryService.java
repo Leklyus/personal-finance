@@ -31,7 +31,7 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public List<Category> findByUserId(Long userId) {
-        return categoryRepository.findByUserIdOrderByCreatedDesc(userId);
+        return categoryRepository.findByUserIdOrderByCreatedAtDesc(userId);
     }
 
     @Transactional(readOnly = true)

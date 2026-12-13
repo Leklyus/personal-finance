@@ -23,7 +23,7 @@ description:
 
 | Компонент | Технология / Версия |
 | :--- | :--- |
-| Язык | Java 25 (LTS) |
+| Язык | Java 21 (LTS) |
 | Фреймворк | Spring Boot 4.0.x |
 | БД | PostgreSQL 16+ |
 | Миграции | Liquibase |

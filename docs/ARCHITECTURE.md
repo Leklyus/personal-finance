@@ -7,7 +7,7 @@
 | Параметр | Значение |
 | :--- | :--- |
 | **Тип** | Монолит (backend + frontend + БД) |
-| **Язык** | Java 25 |
+| **Язык** | Java 21 |
 | **Фреймворк** | Spring Boot 3.3.5 |
 | **БД** | PostgreSQL 16+ |
 | **ORM** | Spring Data JPA / Hibernate (`ddl-auto: validate`) |

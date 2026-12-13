@@ -21,7 +21,7 @@ databaseChangeLog:
                     references: users(id)
               - column:
                   name: year_month
-                  type: CHAR(7)
+                  type: VARCHAR(7)
                   constraints:
                     nullable: false
               - column:

@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "operations")
@@ -14,7 +15,7 @@ public class Operation {
     }
 
     @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "user_id", nullable = false)
@@ -40,8 +41,8 @@ public class Operation {
     @Column(nullable = false, length = 16)
     private String type;
 
-    @Column(name = "transfer_group_id")
-    private String transferGroupId;
+    @Column(name = "transfer_group_id", columnDefinition = "UUID")
+    private UUID transferGroupId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "import_batch_id", nullable = false)
@@ -88,8 +89,8 @@ public class Operation {
     public String getType() { return type; }
     public void setType(String type) { this.type = type; }
 
-    public String getTransferGroupId() { return transferGroupId; }
-    public void setTransferGroupId(String transferGroupId) { this.transferGroupId = transferGroupId; }
+    public UUID getTransferGroupId() { return transferGroupId; }
+    public void setTransferGroupId(UUID transferGroupId) { this.transferGroupId = transferGroupId; }
 
     public org.example.personalfinance.importcsv.entity.ImportBatch getImportBatch() { return importBatch; }
     public void setImportBatch(org.example.personalfinance.importcsv.entity.ImportBatch importBatch) { this.importBatch = importBatch; }

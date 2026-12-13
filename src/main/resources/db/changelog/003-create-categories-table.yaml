@@ -21,12 +21,12 @@ databaseChangeLog:
                     references: users(id)
               - column:
                   name: name
-                  type: VARCHAR(255)
+                  type: TEXT
                   constraints:
                     nullable: false
               - column:
                   name: direction
-                  type: VARCHAR(16)
+                  type: TEXT
                   constraints:
                     nullable: false
               - column:

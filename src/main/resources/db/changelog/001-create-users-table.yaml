@@ -14,13 +14,13 @@ databaseChangeLog:
                     nullable: false
               - column:
                   name: email
-                  type: VARCHAR(255)
+                  type: TEXT
                   constraints:
                     nullable: false
                     unique: true
               - column:
                   name: password_hash
-                  type: VARCHAR(255)
+                  type: TEXT
                   constraints:
                     nullable: false
               - column:

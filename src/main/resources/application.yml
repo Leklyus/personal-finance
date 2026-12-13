@@ -1,8 +1,8 @@
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/finance_db
-    username: ${DB_USER}
-    password: ${DB_PASS}
+    username: ${DB_USER:finance}
+    password: ${DB_PASS:finance123}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -15,3 +15,28 @@ spring:
     change-log: classpath:db/changelog/db.changelog-master.yaml
   thymeleaf:
     cache: false
+
+---
+# ============================
+# Профиль: docker
+# ============================
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: jdbc:postgresql://postgres:5432/finance_db
+    username: ${DB_USER:finance}
+    password: ${DB_PASS:finance123}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+  liquibase:
+    enabled: true
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  thymeleaf:
+    cache: true

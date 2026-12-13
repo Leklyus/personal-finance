@@ -27,7 +27,7 @@ public class AccountService {
 
     @Transactional(readOnly = true)
     public List<Account> findByUserId(Long userId) {
-        return accountRepository.findByUserIdOrderByCreatedDesc(userId);
+        return accountRepository.findByUserIdOrderByCreatedAtDesc(userId);
     }
 
     @Transactional(readOnly = true)

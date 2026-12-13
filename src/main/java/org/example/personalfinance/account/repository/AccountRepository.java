@@ -7,7 +7,7 @@ import java.util.Optional;
 
 public interface AccountRepository extends JpaRepository<Account, Long> {
 
-    List<Account> findByUserIdOrderByCreatedDesc(Long userId);
+    List<Account> findByUserIdOrderByCreatedAtDesc(Long userId);
 
     Optional<Account> findByIdAndUserId(Long id, Long userId);
 

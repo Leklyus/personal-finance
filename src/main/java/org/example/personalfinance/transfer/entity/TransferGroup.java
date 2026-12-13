@@ -9,7 +9,7 @@ import java.util.UUID;
 public class TransferGroup {
 
     @Id
-    private String id;
+    private UUID id;
 
     @Column(name = "user_id", nullable = false)
     private Long userId;
@@ -20,13 +20,13 @@ public class TransferGroup {
     @PrePersist
     protected void onCreate() {
         if (id == null) {
-            id = UUID.randomUUID().toString();
+            id = UUID.randomUUID();
         }
         createdAt = LocalDateTime.now();
     }
 
-    public String getId() { return id; }
-    public void setId(String id) { this.id = id; }
+    public UUID getId() { return id; }
+    public void setId(UUID id) { this.id = id; }
 
     public Long getUserId() { return userId; }
     public void setUserId(Long userId) { this.userId = userId; }

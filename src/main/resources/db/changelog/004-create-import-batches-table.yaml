@@ -28,7 +28,7 @@ databaseChangeLog:
                     references: accounts(id)
               - column:
                   name: filename
-                  type: VARCHAR(512)
+                  type: TEXT
                   constraints:
                     nullable: false
               - column:
