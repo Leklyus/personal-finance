@@ -1,0 +1,52 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007
+      author: developer
+      changes:
+        - createTable:
+            tableName: budgets
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_budgets_user
+                    references: users(id)
+              - column:
+                  name: year_month
+                  type: CHAR(7)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_budgets_category
+                    references: categories(id)
+              - column:
+                  name: limit_amount
+                  type: NUMERIC(15,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: budgets
+            columnNames: "user_id, year_month, category_id"
+            constraintName: uq_budgets_user_month_category

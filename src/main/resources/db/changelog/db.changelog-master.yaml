@@ -1,0 +1,15 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/001-create-users-table.yaml
+  - include:
+      file: db/changelog/002-create-accounts-table.yaml
+  - include:
+      file: db/changelog/003-create-categories-table.yaml
+  - include:
+      file: db/changelog/004-create-import-batches-table.yaml
+  - include:
+      file: db/changelog/005-create-transfer-groups-table.yaml
+  - include:
+      file: db/changelog/006-create-operations-table.yaml
+  - include:
+      file: db/changelog/007-create-budgets-table.yaml

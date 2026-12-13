@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Импорт CSV</title>
+</head>
+<body>
+<h2>Импорт банковской выписки</h2>
+<form action="/import" method="post" enctype="multipart/form-data">
+    <label>Счёт:
+        <select name="accountId">
+            <!-- TODO: populate accounts -->
+        </select>
+    </label><br>
+    <label>Файл CSV: <input type="file" name="file" accept=".csv"></label><br>
+    <button type="submit">Импортировать</button>
+</form>
+</body>
+</html>

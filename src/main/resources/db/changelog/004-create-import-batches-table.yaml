@@ -1,0 +1,56 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004
+      author: developer
+      changes:
+        - createTable:
+            tableName: import_batches
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_import_batches_user
+                    references: users(id)
+              - column:
+                  name: account_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_import_batches_account
+                    references: accounts(id)
+              - column:
+                  name: filename
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: imported_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: added_count
+                  type: INT
+                  constraints:
+                    nullable: false
+                    defaultValue: "0"
+              - column:
+                  name: replaced_days_count
+                  type: INT
+                  constraints:
+                    nullable: false
+                    defaultValue: "0"
+              - column:
+                  name: error_count
+                  type: INT
+                  constraints:
+                    nullable: false
+                    defaultValue: "0"
