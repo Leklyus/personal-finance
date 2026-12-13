@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Отчёт за месяц</title>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+<main>
+    <h2>Отчёт за месяц</h2>
+
+    <form th:action="@{/reports/monthly}" method="get">
+        <label>Месяц: <input type="month" name="month" th:value="${month}" required></label>
+        <button type="submit">Показать</button>
+    </form>
+
+    <h3 th:text="${report.month}">2026-01</h3>
+
+    <table border="1" cellpadding="6">
+        <tr>
+            <th>Доходы</th>
+            <td th:text="${report.totalIncome}">0.00</td>
+        </tr>
+        <tr>
+            <th>Расходы</th>
+            <td th:text="${report.totalExpense}">0.00</td>
+        </tr>
+        <tr>
+            <th>Сальдо</th>
+            <td th:text="${report.balance}"
+                th:style="${report.balance.signum() < 0 ? 'color: red; font-weight: bold;' : 'color: green; font-weight: bold;'}">0.00</td>
+        </tr>
+    </table>
+
+    <h3>Доходы по категориям</h3>
+    <table border="1" cellpadding="6" th:if="${not #lists.isEmpty(report.incomeBreakdown)}">
+        <thead>
+        <tr>
+            <th>Категория</th>
+            <th>Сумма</th>
+            <th>Доля</th>
+            <th>Операций</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${report.incomeBreakdown}">
+            <td th:text="${row.categoryName}">Зарплата</td>
+            <td th:text="${row.total}">0.00</td>
+            <td th:text="${row.percent} + '%'">0%</td>
+            <td th:text="${row.count}">0</td>
+        </tr>
+        </tbody>
+    </table>
+    <p th:if="${#lists.isEmpty(report.incomeBreakdown)}">Доходов за этот месяц нет.</p>
+
+    <h3>Расходы по категориям</h3>
+    <table border="1" cellpadding="6" th:if="${not #lists.isEmpty(report.expenseBreakdown)}">
+        <thead>
+        <tr>
+            <th>Категория</th>
+            <th>Сумма</th>
+            <th>Доля</th>
+            <th>Операций</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${report.expenseBreakdown}">
+            <td th:text="${row.categoryName}">Продукты</td>
+            <td th:text="${row.total}">0.00</td>
+            <td th:text="${row.percent} + '%'">0%</td>
+            <td th:text="${row.count}">0</td>
+        </tr>
+        </tbody>
+    </table>
+    <p th:if="${#lists.isEmpty(report.expenseBreakdown)}">Расходов за этот месяц нет.</p>
+</main>
+</body>
+</html>

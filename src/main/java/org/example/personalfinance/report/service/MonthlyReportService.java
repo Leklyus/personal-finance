@@ -4,13 +4,17 @@ import org.example.personalfinance.operation.repository.OperationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class MonthlyReportService {
+
+    private static final String UNCATEGORIZED = "Без категории";
 
     private final OperationRepository operationRepository;
 
@@ -45,14 +49,31 @@ public class MonthlyReportService {
         LocalDate to = ym.atEndOfMonth();
 
         BigDecimal totalIncome = operationRepository.sumIncome(userId, from, to);
-        BigDecimal totalExpense = operationRepository.sumExpense(userId, from, to);
+        BigDecimal totalExpense = operationRepository.sumExpense(userId, from, to).abs();
         BigDecimal balance = totalIncome.subtract(totalExpense);
 
-        // TODO: implement category breakdown
-        List<CategoryBreakdown> incomeBreakdown = List.of();
-        List<CategoryBreakdown> expenseBreakdown = List.of();
+        List<CategoryBreakdown> incomeBreakdown =
+                buildBreakdown(operationRepository.breakdownByCategory(userId, "INCOME", from, to), totalIncome);
+        List<CategoryBreakdown> expenseBreakdown =
+                buildBreakdown(operationRepository.breakdownByCategory(userId, "EXPENSE", from, to), totalExpense);
 
         return new MonthlyReport(yearMonth, totalIncome, totalExpense, balance,
                 incomeBreakdown, expenseBreakdown);
+    }
+
+    private List<CategoryBreakdown> buildBreakdown(List<Object[]> rows, BigDecimal total) {
+        List<CategoryBreakdown> result = new ArrayList<>();
+        for (Object[] row : rows) {
+            String name = row[0] != null ? (String) row[0] : UNCATEGORIZED;
+            BigDecimal sum = ((BigDecimal) row[1]).abs();
+            long count = ((Number) row[2]).longValue();
+            double percent = total.compareTo(BigDecimal.ZERO) == 0 ? 0.0
+                    : sum.multiply(BigDecimal.valueOf(100))
+                         .divide(total, 1, RoundingMode.HALF_UP)
+                         .doubleValue();
+            result.add(new CategoryBreakdown(name, sum, percent, count));
+        }
+        result.sort(Comparator.comparing(CategoryBreakdown::total).reversed());
+        return result;
     }
 }

@@ -40,6 +40,16 @@ public interface OperationRepository extends JpaRepository<Operation, Long> {
                                           @Param("accountId") Long accountId,
                                           @Param("date") LocalDate date);
 
+    @Query("SELECT c.name, SUM(o.amount), COUNT(o) FROM Operation o " +
+           "LEFT JOIN o.category c " +
+           "WHERE o.userId = :userId AND o.type = :type " +
+           "AND o.operationDate >= :from AND o.operationDate <= :to " +
+           "GROUP BY c.name")
+    List<Object[]> breakdownByCategory(@Param("userId") Long userId,
+                                       @Param("type") String type,
+                                       @Param("from") LocalDate from,
+                                       @Param("to") LocalDate to);
+
     @Query("SELECT o FROM Operation o " +
            "WHERE o.userId = :userId AND o.account.id = :accountId AND o.operationDate = :date " +
            "AND o.transferGroupId IS NULL")
