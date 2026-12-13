@@ -15,3 +15,7 @@ databaseChangeLog:
       file: db/changelog/007-create-budgets-table.yaml
   - include:
       file: db/changelog/008-drop-categories-direction.yaml
+  - include:
+      file: db/changelog/009-seed-test-data.yaml
+  - include:
+      file: db/changelog/015-seed-update-password.yaml

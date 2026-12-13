@@ -1,0 +1,149 @@
+databaseChangeLog:
+
+  # ============================================================
+  # Тестовые данные (seed) — добавляются при создании БД.
+  # Пароль обоих пользователей: password
+  # ============================================================
+
+  - changeSet:
+      id: 009-seed-users
+      author: developer
+      comment: "2 тестовых пользователя (пароль: password)"
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO users (email, password_hash, created_at, updated_at) VALUES
+                ('user1@example.com', '$2a$10$VabFHrEvwapjNGeVewFmUOIn/KELhd8g7U2lmSKSEgAVqYMQF2R7y', now(), now()),
+                ('user2@example.com', '$2a$10$VabFHrEvwapjNGeVewFmUOIn/KELhd8g7U2lmSKSEgAVqYMQF2R7y', now(), now());
+      rollback:
+        - sql:
+            sql: "DELETE FROM users WHERE email IN ('user1@example.com', 'user2@example.com');"
+
+  - changeSet:
+      id: 010-seed-accounts
+      author: developer
+      comment: "3 счёта для каждого пользователя"
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO accounts (user_id, name, type, balance, created_at, updated_at)
+              SELECT u.id, a.name, a.type, 0, now(), now()
+              FROM users u
+              CROSS JOIN (VALUES
+                ('Кошелёк', 'CASH'),
+                ('Зарплатная карта', 'BANK'),
+                ('Накопления', 'SAVINGS')
+              ) AS a(name, type)
+              WHERE u.email IN ('user1@example.com', 'user2@example.com');
+      rollback:
+        - sql:
+            sql: "DELETE FROM accounts WHERE user_id IN (SELECT id FROM users WHERE email IN ('user1@example.com', 'user2@example.com'));"
+
+  - changeSet:
+      id: 011-seed-categories
+      author: developer
+      comment: "5 категорий для каждого пользователя"
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO categories (user_id, name, created_at, updated_at)
+              SELECT u.id, c.name, now(), now()
+              FROM users u
+              CROSS JOIN (VALUES
+                ('Продукты'),
+                ('Транспорт'),
+                ('Жильё'),
+                ('Развлечения'),
+                ('Зарплата')
+              ) AS c(name)
+              WHERE u.email IN ('user1@example.com', 'user2@example.com');
+      rollback:
+        - sql:
+            sql: "DELETE FROM categories WHERE user_id IN (SELECT id FROM users WHERE email IN ('user1@example.com', 'user2@example.com'));"
+
+  - changeSet:
+      id: 012-seed-import-batches
+      author: developer
+      comment: "Партии импорта для счетов первого пользователя (нужны для операций)"
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO import_batches (user_id, account_id, filename, imported_at, added_count, replaced_days_count, error_count)
+              SELECT u.id, a.id, 'seed.csv', now(), 0, 0, 0
+              FROM users u
+              JOIN accounts a ON a.user_id = u.id
+              WHERE u.email = 'user1@example.com';
+      rollback:
+        - sql:
+            sql: "DELETE FROM import_batches WHERE user_id IN (SELECT id FROM users WHERE email = 'user1@example.com');"
+
+  - changeSet:
+      id: 013-seed-operations
+      author: developer
+      comment: "600 операций первого пользователя за 2026-05-01 .. 2026-12-31"
+      changes:
+        - sql:
+            sql: |
+              WITH u AS (
+                SELECT id FROM users WHERE email = 'user1@example.com'
+              ),
+              acc AS (
+                SELECT id, row_number() OVER (ORDER BY id) - 1 AS rn
+                FROM accounts WHERE user_id = (SELECT id FROM u)
+              ),
+              cat AS (
+                SELECT id, row_number() OVER (ORDER BY id) - 1 AS rn
+                FROM categories WHERE user_id = (SELECT id FROM u)
+              ),
+              batch AS (
+                SELECT id, row_number() OVER (ORDER BY id) - 1 AS rn
+                FROM import_batches WHERE user_id = (SELECT id FROM u)
+              )
+              INSERT INTO operations
+                (user_id, account_id, category_id, operation_date, amount, description, type, import_batch_id, created_at, updated_at)
+              SELECT
+                (SELECT id FROM u),
+                a.id,
+                c.id,
+                DATE '2026-05-01' + ((g - 1) * 245 / 600),
+                CASE WHEN g % 10 = 0
+                     THEN (20000 + (g * 53) % 80000)::numeric(15,2)
+                     ELSE (-(100 + (g * 37) % 4900))::numeric(15,2)
+                END,
+                'Тестовая операция ' || g,
+                CASE WHEN g % 10 = 0 THEN 'INCOME' ELSE 'EXPENSE' END,
+                b.id,
+                now(), now()
+              FROM generate_series(1, 600) AS g
+              JOIN acc a ON a.rn = (g % 3)
+              JOIN cat c ON c.rn = (g % 5)
+              JOIN batch b ON b.rn = (g % 3);
+      rollback:
+        - sql:
+            sql: "DELETE FROM operations WHERE user_id IN (SELECT id FROM users WHERE email = 'user1@example.com');"
+
+  - changeSet:
+      id: 014-seed-budgets
+      author: developer
+      comment: "Бюджеты первого пользователя на весь 2026 год (12 месяцев x 4 категории расходов)"
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO budgets (user_id, year_month, category_id, limit_amount, created_at, updated_at)
+              SELECT u.id, ym.m, c.id, cat_lim.lim, now(), now()
+              FROM users u
+              CROSS JOIN (
+                SELECT to_char(m, 'YYYY-MM') AS m
+                FROM generate_series(DATE '2026-01-01', DATE '2026-12-01', INTERVAL '1 month') AS m
+              ) AS ym
+              JOIN categories c ON c.user_id = u.id
+              JOIN (VALUES
+                ('Продукты', 30000.00),
+                ('Транспорт', 10000.00),
+                ('Жильё', 50000.00),
+                ('Развлечения', 15000.00)
+              ) AS cat_lim(name, lim) ON cat_lim.name = c.name
+              WHERE u.email = 'user1@example.com';
+      rollback:
+        - sql:
+            sql: "DELETE FROM budgets WHERE user_id IN (SELECT id FROM users WHERE email = 'user1@example.com');"
