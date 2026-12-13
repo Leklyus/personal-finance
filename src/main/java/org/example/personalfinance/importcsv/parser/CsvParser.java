@@ -8,14 +8,16 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * Парсер CSV-выписок.
  * Формат: date;amount;description (UTF-8, разделитель ;)
+ *
+ * <p>Ошибки формата (неверная дата, нечисловая сумма, пустое описание) не прерывают
+ * разбор: строка попадает в счётчик ошибок. Если в одном дне есть хотя бы одна
+ * невалидная строка, весь день считается невалидным и пропускается целиком
+ * (нельзя заменить день частично).
  */
 public class CsvParser {
 
@@ -24,51 +26,82 @@ public class CsvParser {
     public record CsvRow(LocalDate date, BigDecimal amount, String description) {}
 
     /**
+     * Результат разбора: валидные дни и количество строк с ошибками.
+     */
+    public record ParseResult(Map<LocalDate, List<CsvRow>> validDays, int errorRows) {}
+
+    /**
      * Проверяет заголовок файла.
      */
     public static boolean isValidHeader(String firstLine) {
-        return EXPECTED_HEADER.equals(firstLine.trim());
+        return firstLine != null && EXPECTED_HEADER.equals(firstLine.trim());
     }
 
     /**
-     * Парсит CSV-содержимое и группирует строки по дате.
+     * Парсит CSV-содержимое, группирует валидные строки по дате.
+     *
+     * @throws IllegalArgumentException если файл пустой
      */
-    public static Map<LocalDate, List<CsvRow>> parse(String csvContent) {
-        try {
-            Map<LocalDate, List<CsvRow>> result = new HashMap<>();
+    public static ParseResult parse(String csvContent) {
+        if (csvContent == null || csvContent.isBlank()) {
+            throw new IllegalArgumentException("Файл пустой");
+        }
 
-            try (CSVParser parser = CSVFormat.Builder.create(CSVFormat.DEFAULT)
-                    .setDelimiter(';')
-                    .setHeader()
-                    .setSkipHeaderRecord(true)
-                    .setIgnoreEmptyLines(true)
-                    .build()
-                    .parse(new StringReader(csvContent))) {
+        Map<LocalDate, List<CsvRow>> validRowsByDay = new LinkedHashMap<>();
+        Map<LocalDate, Integer> rowCountByDay = new LinkedHashMap<>();
+        Set<LocalDate> invalidDays = new LinkedHashSet<>();
+        int unparseableRows = 0;
 
-                for (CSVRecord record : parser) {
-                    String dateStr = record.get("date").trim();
-                    String amountStr = record.get("amount").trim();
+        try (CSVParser parser = CSVFormat.Builder.create(CSVFormat.DEFAULT)
+                .setDelimiter(';')
+                .setHeader()
+                .setSkipHeaderRecord(true)
+                .setIgnoreEmptyLines(true)
+                .build()
+                .parse(new StringReader(csvContent))) {
+
+            for (CSVRecord record : parser) {
+                LocalDate date;
+                try {
+                    date = LocalDate.parse(record.get("date").trim());
+                } catch (Exception e) {
+                    // Дату не разобрать — день неизвестен, учитываем строку как ошибку.
+                    unparseableRows++;
+                    continue;
+                }
+
+                rowCountByDay.merge(date, 1, Integer::sum);
+
+                try {
+                    BigDecimal amount = parseAmount(record.get("amount"));
                     String description = record.get("description").trim();
-
-                    LocalDate date = LocalDate.parse(dateStr);
-                    BigDecimal amount = new BigDecimal(amountStr.replace("-", "-").replace("+", ""));
-                    // Handle sign: minus means expense, plus means income
-                    if (amountStr.startsWith("-")) {
-                        amount = amount.negate();
-                    } else if (amountStr.startsWith("+")) {
-                        amount = amount.abs();
-                    } else {
-                        amount = amount.abs();
+                    if (description.isEmpty()) {
+                        throw new IllegalArgumentException("Пустое описание");
                     }
-
-                    CsvRow row = new CsvRow(date, amount, description);
-                    result.computeIfAbsent(date, k -> new ArrayList<>()).add(row);
+                    validRowsByDay.computeIfAbsent(date, k -> new ArrayList<>())
+                            .add(new CsvRow(date, amount, description));
+                } catch (Exception e) {
+                    invalidDays.add(date);
                 }
             }
-
-            return result;
         } catch (IOException e) {
             throw new RuntimeException("Ошибка парсинга CSV: " + e.getMessage(), e);
         }
+
+        int errorRows = unparseableRows;
+        for (LocalDate day : invalidDays) {
+            validRowsByDay.remove(day);
+            errorRows += rowCountByDay.getOrDefault(day, 0);
+        }
+
+        return new ParseResult(validRowsByDay, errorRows);
+    }
+
+    private static BigDecimal parseAmount(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("Пустая сумма");
+        }
+        // BigDecimal корректно разбирает и "+100.00", и "-100.00", и "100.00".
+        return new BigDecimal(raw.trim());
     }
 }

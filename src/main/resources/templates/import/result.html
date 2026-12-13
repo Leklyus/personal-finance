@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Результат импорта</title>
+</head>
+<body>
+<header>
+    <h1>Личные финансы</h1>
+    <nav>
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/accounts}">Счета</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/operations}">Операции</a>
+        <a th:href="@{/import}">Импорт</a>
+        <a th:href="@{/budgets}">Бюджеты</a>
+        <a th:href="@{/reports/monthly}">Отчёты</a>
+    </nav>
+    <form th:action="@{/logout}" method="post" style="display: inline;">
+        <button type="submit">Выйти</button>
+    </form>
+</header>
+<main>
+    <h2>Импорт завершён</h2>
+    <ul>
+        <li>Добавлено операций: <b th:text="${result.added}">0</b></li>
+        <li>Заменено дней: <b th:text="${result.replacedDays}">0</b></li>
+        <li>Строк с ошибками: <b th:text="${result.errors}">0</b></li>
+    </ul>
+    <p>
+        <a th:href="@{/operations}">Перейти к операциям</a> |
+        <a th:href="@{/import}">Импортировать ещё</a> |
+        <a th:href="@{/import/history}">История импортов</a>
+    </p>
+</main>
+</body>
+</html>

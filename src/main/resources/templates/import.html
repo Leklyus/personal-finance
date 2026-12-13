@@ -1,19 +1,59 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Импорт CSV</title>
 </head>
 <body>
-<h2>Импорт банковской выписки</h2>
-<form action="/import" method="post" enctype="multipart/form-data">
-    <label>Счёт:
-        <select name="accountId">
-            <!-- TODO: populate accounts -->
-        </select>
-    </label><br>
-    <label>Файл CSV: <input type="file" name="file" accept=".csv"></label><br>
-    <button type="submit">Импортировать</button>
-</form>
+<header>
+    <h1>Личные финансы</h1>
+    <nav>
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/accounts}">Счета</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/operations}">Операции</a>
+        <a th:href="@{/import}">Импорт</a>
+        <a th:href="@{/budgets}">Бюджеты</a>
+        <a th:href="@{/reports/monthly}">Отчёты</a>
+    </nav>
+    <form th:action="@{/logout}" method="post" style="display: inline;">
+        <button type="submit">Выйти</button>
+    </form>
+</header>
+<main>
+    <h2>Импорт банковской выписки</h2>
+
+    <p th:if="${error}" style="color: red;" th:text="${error}"></p>
+
+    <p th:if="${#lists.isEmpty(accounts)}">
+        Сначала добавьте счёт в разделе <a th:href="@{/accounts}">Счета</a>.
+    </p>
+    <p th:if="${#lists.isEmpty(categories)}">
+        Сначала добавьте категорию в разделе <a th:href="@{/categories}">Категории</a>.
+    </p>
+
+    <form th:action="@{/import}" method="post" enctype="multipart/form-data"
+          th:unless="${#lists.isEmpty(accounts) or #lists.isEmpty(categories)}">
+        <label>Счёт:
+            <select name="accountId" required>
+                <option th:each="account : ${accounts}"
+                        th:value="${account.id}"
+                        th:text="${account.name}">Наличные</option>
+            </select>
+        </label><br>
+        <label>Категория:
+            <select name="categoryId" required>
+                <option th:each="category : ${categories}"
+                        th:value="${category.id}"
+                        th:text="${category.name}">Продукты</option>
+            </select>
+        </label><br>
+        <label>Файл CSV: <input type="file" name="file" accept=".csv" required></label><br>
+        <button type="submit">Импортировать</button>
+    </form>
+
+    <p><a th:href="@{/import/history}">История импортов</a></p>
+</main>
 </body>
 </html>

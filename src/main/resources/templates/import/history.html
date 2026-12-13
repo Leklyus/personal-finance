@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>История импортов</title>
+</head>
+<body>
+<header>
+    <h1>Личные финансы</h1>
+    <nav>
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/accounts}">Счета</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/operations}">Операции</a>
+        <a th:href="@{/import}">Импорт</a>
+        <a th:href="@{/budgets}">Бюджеты</a>
+        <a th:href="@{/reports/monthly}">Отчёты</a>
+    </nav>
+    <form th:action="@{/logout}" method="post" style="display: inline;">
+        <button type="submit">Выйти</button>
+    </form>
+</header>
+<main>
+    <h2>История импортов</h2>
+
+    <table border="1" cellpadding="6" th:if="${not #lists.isEmpty(batches)}">
+        <thead>
+        <tr>
+            <th>Дата импорта</th>
+            <th>Файл</th>
+            <th>Добавлено</th>
+            <th>Заменено дней</th>
+            <th>Ошибки</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="batch : ${batches}">
+            <td th:text="${batch.importedAt}">2026-01-01T00:00</td>
+            <td th:text="${batch.filename}">test1.csv</td>
+            <td th:text="${batch.addedCount}">0</td>
+            <td th:text="${batch.replacedDaysCount}">0</td>
+            <td th:text="${batch.errorCount}">0</td>
+        </tr>
+        </tbody>
+    </table>
+    <p th:if="${#lists.isEmpty(batches)}">Импортов ещё не было.</p>
+    <p><a th:href="@{/import}">Новый импорт</a></p>
+</main>
+</body>
+</html>

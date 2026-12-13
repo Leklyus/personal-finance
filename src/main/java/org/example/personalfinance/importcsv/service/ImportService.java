@@ -1,8 +1,9 @@
 package org.example.personalfinance.importcsv.service;
 
-import org.apache.commons.csv.CSVFormat;
-import org.apache.commons.csv.CSVParser;
-import org.apache.commons.csv.CSVRecord;
+import org.example.personalfinance.account.entity.Account;
+import org.example.personalfinance.account.repository.AccountRepository;
+import org.example.personalfinance.category.entity.Category;
+import org.example.personalfinance.category.repository.CategoryRepository;
 import org.example.personalfinance.importcsv.entity.ImportBatch;
 import org.example.personalfinance.importcsv.parser.CsvParser;
 import org.example.personalfinance.importcsv.repository.ImportBatchRepository;
@@ -11,23 +12,29 @@ import org.example.personalfinance.operation.repository.OperationRepository;
 import org.example.personalfinance.transfer.service.TransferMatcher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.io.StringReader;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
 
 @Service
 public class ImportService {
 
     private final ImportBatchRepository importBatchRepository;
     private final OperationRepository operationRepository;
+    private final AccountRepository accountRepository;
+    private final CategoryRepository categoryRepository;
     private final TransferMatcher transferMatcher;
 
     public ImportService(ImportBatchRepository importBatchRepository,
                          OperationRepository operationRepository,
+                         AccountRepository accountRepository,
+                         CategoryRepository categoryRepository,
                          TransferMatcher transferMatcher) {
         this.importBatchRepository = importBatchRepository;
         this.operationRepository = operationRepository;
+        this.accountRepository = accountRepository;
+        this.categoryRepository = categoryRepository;
         this.transferMatcher = transferMatcher;
     }
 
@@ -35,48 +42,52 @@ public class ImportService {
 
     /**
      * Импортирует CSV-файл. Полная замена дня.
+     * Всем операциям дня проставляется указанная категория.
      */
     @Transactional(rollbackFor = Exception.class)
-    public ImportResult importCsv(Long userId, Long accountId, String filename, String csvContent) {
-        if (!csvContent.lines().findFirst().map(CsvParser::isValidHeader).orElse(false)) {
-            throw new IllegalArgumentException("Invalid CSV header. Expected: date;amount;description");
+    public ImportResult importCsv(Long userId, Long accountId, Long categoryId,
+                                  String filename, String csvContent) {
+        Account account = accountRepository.findByIdAndUserId(accountId, userId)
+                .orElseThrow(() -> new IllegalArgumentException("Счёт не найден"));
+
+        Category category = categoryRepository.findByIdAndUserId(categoryId, userId)
+                .orElseThrow(() -> new IllegalArgumentException("Категория не найдена"));
+
+        if (csvContent == null || csvContent.isBlank()) {
+            throw new IllegalArgumentException("Файл пустой");
+        }
+        String firstLine = csvContent.lines().findFirst().orElse("");
+        if (!CsvParser.isValidHeader(firstLine)) {
+            throw new IllegalArgumentException("Неверный заголовок. Ожидается: date;amount;description");
         }
 
-        Map<LocalDate, List<CsvParser.CsvRow>> grouped = CsvParser.parse(csvContent);
+        CsvParser.ParseResult parsed = CsvParser.parse(csvContent);
+        Map<LocalDate, List<CsvParser.CsvRow>> grouped = parsed.validDays();
 
         ImportBatch batch = new ImportBatch();
         batch.setUserId(userId);
         batch.setAccountId(accountId);
-        batch.setFilename(filename);
+        batch.setFilename(filename != null ? filename : "unknown.csv");
+        batch = importBatchRepository.save(batch);
 
         int added = 0;
         int replacedDays = 0;
-        int errors = 0;
 
         for (Map.Entry<LocalDate, List<CsvParser.CsvRow>> entry : grouped.entrySet()) {
             LocalDate date = entry.getKey();
             List<CsvParser.CsvRow> rows = entry.getValue();
 
-            // Check validity — if any row is invalid, skip entire day
-            if (!isDayValid(rows)) {
-                errors += rows.size();
-                continue;
-            }
-
-            // Find existing operations for this account + date
             List<Operation> existing = operationRepository.findByAccountAndDate(userId, accountId, date);
-
             if (!existing.isEmpty()) {
-                // Replace day
                 operationRepository.deleteAll(existing);
                 replacedDays++;
             }
 
-            // Insert new operations
             for (CsvParser.CsvRow row : rows) {
                 Operation op = new Operation();
                 op.setUserId(userId);
-                op.setAccount(null); // TODO: set account
+                op.setAccount(account);
+                op.setCategory(category);
                 op.setOperationDate(date);
                 op.setAmount(row.amount());
                 op.setDescription(row.description());
@@ -89,21 +100,11 @@ public class ImportService {
 
         batch.setAddedCount(added);
         batch.setReplacedDaysCount(replacedDays);
-        batch.setErrorCount(errors);
+        batch.setErrorCount(parsed.errorRows());
         importBatchRepository.save(batch);
 
-        // Match transfers after import
         transferMatcher.matchTransfers(userId);
 
-        return new ImportResult(added, replacedDays, errors);
-    }
-
-    private boolean isDayValid(List<CsvParser.CsvRow> rows) {
-        for (CsvParser.CsvRow row : rows) {
-            if (row.amount() == null || row.description() == null || row.description().isBlank()) {
-                return false;
-            }
-        }
-        return true;
+        return new ImportResult(added, replacedDays, parsed.errorRows());
     }
 }
