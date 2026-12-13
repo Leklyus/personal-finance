@@ -16,7 +16,12 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/register", "/login", "/css/**", "/js/**", "/images/**").permitAll()
+                .requestMatchers(
+                        "/register", "/login",
+                        "/css/**", "/js/**", "/images/**",
+                        "/swagger-ui/**", "/swagger-ui.html",
+                        "/v3/api-docs/**", "/v3/api-docs"
+                ).permitAll()
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form
@@ -24,6 +29,7 @@ public class SecurityConfig {
                 .permitAll()
                 .defaultSuccessUrl("/", true)
             )
+            .httpBasic(basic -> {})
             .logout(logout -> logout
                 .logoutSuccessUrl("/login?logout")
                 .permitAll()

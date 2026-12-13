@@ -137,6 +137,7 @@ spring:
 └───────┼─────────────────────────────────┘
         │
   localhost:8080  ← UI
+  localhost:8080/swagger-ui.html  ← Swagger UI (документация API)
   localhost:5432  ← БД
 ```
 
