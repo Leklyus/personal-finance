@@ -2,10 +2,12 @@ package org.example.personalfinance.account.controller;
 
 import org.example.personalfinance.account.entity.Account;
 import org.example.personalfinance.account.service.AccountService;
+import org.example.personalfinance.security.CurrentUserService;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.List;
 
 @Controller
@@ -13,14 +15,17 @@ import java.util.List;
 public class AccountController {
 
     private final AccountService accountService;
+    private final CurrentUserService currentUserService;
 
-    public AccountController(AccountService accountService) {
+    public AccountController(AccountService accountService,
+                             CurrentUserService currentUserService) {
         this.accountService = accountService;
+        this.currentUserService = currentUserService;
     }
 
     @GetMapping
     public String list(Authentication auth, Model model) {
-        Long userId = getCurrentUserId(auth);
+        Long userId = currentUserService.requireUserId(auth);
         List<Account> accounts = accountService.findByUserId(userId);
         model.addAttribute("accounts", accounts);
         return "accounts/list";
@@ -29,9 +34,14 @@ public class AccountController {
     @PostMapping
     public String create(Authentication auth,
                          @RequestParam String name,
-                         @RequestParam String type) {
-        Long userId = getCurrentUserId(auth);
-        accountService.create(userId, name, type);
+                         @RequestParam String type,
+                         RedirectAttributes redirectAttributes) {
+        Long userId = currentUserService.requireUserId(auth);
+        try {
+            accountService.create(userId, name, type);
+        } catch (RuntimeException ex) {
+            redirectAttributes.addFlashAttribute("error", ex.getMessage());
+        }
         return "redirect:/accounts";
     }
 
@@ -40,20 +50,21 @@ public class AccountController {
                          Authentication auth,
                          @RequestParam String name,
                          @RequestParam String type) {
-        Long userId = getCurrentUserId(auth);
+        Long userId = currentUserService.requireUserId(auth);
         accountService.update(id, userId, name, type);
         return "redirect:/accounts";
     }
 
-    @DeleteMapping("/{id}")
-    public String delete(@PathVariable Long id, Authentication auth) {
-        Long userId = getCurrentUserId(auth);
-        accountService.delete(id, userId);
+    @PostMapping("/{id}/delete")
+    public String delete(@PathVariable Long id,
+                         Authentication auth,
+                         RedirectAttributes redirectAttributes) {
+        Long userId = currentUserService.requireUserId(auth);
+        try {
+            accountService.delete(id, userId);
+        } catch (RuntimeException ex) {
+            redirectAttributes.addFlashAttribute("error", ex.getMessage());
+        }
         return "redirect:/accounts";
-    }
-
-    private Long getCurrentUserId(Authentication auth) {
-        // TODO: resolve userId from SecurityContext
-        return 1L;
     }
 }

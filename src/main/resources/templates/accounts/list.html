@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Счета</title>
+</head>
+<body>
+<header>
+    <h1>Личные финансы</h1>
+    <nav>
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/accounts}">Счета</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/operations}">Операции</a>
+        <a th:href="@{/import}">Импорт</a>
+        <a th:href="@{/budgets}">Бюджеты</a>
+        <a th:href="@{/reports/monthly}">Отчёты</a>
+    </nav>
+    <form th:action="@{/logout}" method="post" style="display: inline;">
+        <button type="submit">Выйти</button>
+    </form>
+</header>
+<main>
+    <h2>Мои счета</h2>
+
+    <p th:if="${error}" style="color: red;" th:text="${error}"></p>
+
+    <form th:action="@{/accounts}" method="post">
+        <label>Название: <input type="text" name="name" required></label>
+        <label>Тип:
+            <select name="type">
+                <option value="BANK">Банковский</option>
+                <option value="CASH">Наличные</option>
+                <option value="SAVINGS">Накопительный</option>
+            </select>
+        </label>
+        <button type="submit">Добавить счёт</button>
+    </form>
+
+    <table border="1" cellpadding="6" th:if="${not #lists.isEmpty(accounts)}">
+        <thead>
+        <tr>
+            <th>Название</th>
+            <th>Тип</th>
+            <th>Баланс</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="account : ${accounts}">
+            <td th:text="${account.name}">Наличные</td>
+            <td th:text="${account.type}">CASH</td>
+            <td th:text="${account.balance}">0.00</td>
+            <td>
+                <form th:action="@{/accounts/{id}/delete(id=${account.id})}" method="post"
+                      onsubmit="return confirm('Удалить счёт?');">
+                    <button type="submit">Удалить</button>
+                </form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+    <p th:if="${#lists.isEmpty(accounts)}">У вас пока нет счетов. Добавьте первый счёт.</p>
+</main>
+</body>
+</html>

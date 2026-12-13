@@ -18,9 +18,16 @@ public class AccountService {
 
     @Transactional
     public Account create(Long userId, String name, String type) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Название счёта не может быть пустым");
+        }
+        String trimmedName = name.trim();
+        if (accountRepository.existsByUserIdAndName(userId, trimmedName)) {
+            throw new IllegalArgumentException("Счёт с названием \"" + trimmedName + "\" уже существует");
+        }
         Account account = new Account();
         account.setUserId(userId);
-        account.setName(name);
+        account.setName(trimmedName);
         account.setType(type);
         return accountRepository.save(account);
     }
@@ -49,7 +56,7 @@ public class AccountService {
         Account account = accountRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new IllegalArgumentException("Account not found"));
         if (!account.getOperations().isEmpty()) {
-            throw new IllegalStateException("Cannot delete account with existing operations");
+            throw new IllegalStateException("Нельзя удалить счёт с операциями");
         }
         accountRepository.delete(account);
     }
