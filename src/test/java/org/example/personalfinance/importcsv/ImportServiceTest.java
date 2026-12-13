@@ -1,7 +1,9 @@
 package org.example.personalfinance.importcsv;
 
+import org.example.personalfinance.importcsv.parser.CsvParser;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ImportServiceTest {
 
@@ -14,6 +16,6 @@ class ImportServiceTest {
     @Test
     void shouldRejectEmptyFile() {
         assertThatThrownBy(() -> CsvParser.parse(""))
-                .isInstanceOf(Exception.class);
+                .isInstanceOf(RuntimeException.class);
     }
 }

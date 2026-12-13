@@ -22,12 +22,17 @@ public class ImportController {
     public String importCsv(@RequestParam Long accountId,
                             @RequestParam("file") MultipartFile file,
                             Authentication auth,
-                            Model model) throws IOException {
-        Long userId = getCurrentUserId(auth);
-        String content = new String(file.getBytes());
-        ImportService.ImportResult result = importService.importCsv(userId, accountId, file.getOriginalFilename(), content);
-        model.addAttribute("result", result);
-        return "import/result";
+                            Model model) {
+        try {
+            Long userId = getCurrentUserId(auth);
+            String content = new String(file.getBytes());
+            ImportService.ImportResult result = importService.importCsv(userId, accountId, file.getOriginalFilename(), content);
+            model.addAttribute("result", result);
+            return "import/result";
+        } catch (IOException e) {
+            model.addAttribute("error", "Ошибка чтения файла: " + e.getMessage());
+            return "import";
+        }
     }
 
     @GetMapping("/history")

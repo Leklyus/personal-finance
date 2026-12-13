@@ -4,6 +4,7 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.example.personalfinance.importcsv.entity.ImportBatch;
+import org.example.personalfinance.importcsv.parser.CsvParser;
 import org.example.personalfinance.importcsv.repository.ImportBatchRepository;
 import org.example.personalfinance.operation.entity.Operation;
 import org.example.personalfinance.operation.repository.OperationRepository;
