@@ -13,3 +13,5 @@ databaseChangeLog:
       file: db/changelog/006-create-operations-table.yaml
   - include:
       file: db/changelog/007-create-budgets-table.yaml
+  - include:
+      file: db/changelog/008-drop-categories-direction.yaml

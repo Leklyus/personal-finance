@@ -1,7 +1,6 @@
 package org.example.personalfinance.category.service;
 
 import org.example.personalfinance.category.entity.Category;
-import org.example.personalfinance.category.entity.Category.Direction;
 import org.example.personalfinance.category.repository.CategoryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,14 +17,17 @@ public class CategoryService {
     }
 
     @Transactional
-    public Category create(Long userId, String name, String direction) {
-        if (direction != null && !direction.equals("INCOME") && !direction.equals("EXPENSE")) {
-            throw new IllegalArgumentException("Invalid direction: " + direction);
+    public Category create(Long userId, String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Название категории не может быть пустым");
+        }
+        String trimmedName = name.trim();
+        if (categoryRepository.existsByUserIdAndName(userId, trimmedName)) {
+            throw new IllegalArgumentException("Категория с названием \"" + trimmedName + "\" уже существует");
         }
         Category category = new Category();
         category.setUserId(userId);
-        category.setName(name);
-        category.setDirection(direction);
+        category.setName(trimmedName);
         return categoryRepository.save(category);
     }
 
@@ -40,11 +42,10 @@ public class CategoryService {
     }
 
     @Transactional
-    public Category update(Long id, Long userId, String name, String direction) {
+    public Category update(Long id, Long userId, String name) {
         Category category = categoryRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new IllegalArgumentException("Category not found"));
         category.setName(name);
-        category.setDirection(direction);
         return categoryRepository.save(category);
     }
 
@@ -53,7 +54,7 @@ public class CategoryService {
         Category category = categoryRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new IllegalArgumentException("Category not found"));
         if (!category.getOperations().isEmpty()) {
-            throw new IllegalStateException("Cannot delete category with existing operations");
+            throw new IllegalStateException("Нельзя удалить категорию с операциями");
         }
         categoryRepository.delete(category);
     }

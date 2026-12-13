@@ -9,10 +9,6 @@ import java.util.List;
 @Table(name = "categories")
 public class Category {
 
-    public enum Direction {
-        INCOME, EXPENSE
-    }
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -22,9 +18,6 @@ public class Category {
 
     @Column(nullable = false, length = 255)
     private String name;
-
-    @Column(nullable = false, length = 16)
-    private String direction;
 
     @Column(name = "parent_id")
     private Long parentId;
@@ -57,9 +50,6 @@ public class Category {
 
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
-
-    public String getDirection() { return direction; }
-    public void setDirection(String direction) { this.direction = direction; }
 
     public Long getParentId() { return parentId; }
     public void setParentId(Long parentId) { this.parentId = parentId; }
