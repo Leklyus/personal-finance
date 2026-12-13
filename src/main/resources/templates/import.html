@@ -6,21 +6,7 @@
     <title>Импорт CSV</title>
 </head>
 <body>
-<header>
-    <h1>Личные финансы</h1>
-    <nav>
-        <a th:href="@{/}">Главная</a>
-        <a th:href="@{/accounts}">Счета</a>
-        <a th:href="@{/categories}">Категории</a>
-        <a th:href="@{/operations}">Операции</a>
-        <a th:href="@{/import}">Импорт</a>
-        <a th:href="@{/budgets}">Бюджеты</a>
-        <a th:href="@{/reports/monthly}">Отчёты</a>
-    </nav>
-    <form th:action="@{/logout}" method="post" style="display: inline;">
-        <button type="submit">Выйти</button>
-    </form>
-</header>
+<header th:replace="~{fragments/header :: header}"></header>
 <main>
     <h2>Импорт банковской выписки</h2>
 
