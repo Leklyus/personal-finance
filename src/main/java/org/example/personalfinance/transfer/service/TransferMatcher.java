@@ -7,7 +7,6 @@ import org.example.personalfinance.transfer.repository.TransferGroupRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.*;
 
 /**
@@ -119,13 +118,48 @@ public class TransferMatcher {
             return;
         }
 
+        restoreGroup(operation.getUserId(), operation.getTransferGroupId());
+    }
+
+    /**
+     * Распускает пары переводов целиком перед заменой дня при импорте.
+     *
+     * <p>Если удаляемая операция дня входила в пару перевода, вторая половина (на другом
+     * счёте, возможно в другой день) осталась бы со {@code type = TRANSFER} и старым
+     * {@code transfer_group_id} и никогда не попала бы в кандидаты
+     * ({@code transfer_group_id IS NULL AND type <> 'TRANSFER'}). Поэтому пара распускается
+     * целиком: обе операции возвращаются в {@code INCOME}/{@code EXPENSE}, привязка к группе
+     * очищается. После вставки новых операций дня {@link #matchTransfers(Long)} соберёт
+     * перевод заново.
+     *
+     * @param userId          владелец операций (поиск не выходит за пределы одного пользователя)
+     * @param transferGroupIds идентификаторы групп переводов, затронутых заменой дня
+     */
+    @Transactional
+    public void dissolveTransfers(Long userId, Collection<UUID> transferGroupIds) {
+        if (transferGroupIds == null || transferGroupIds.isEmpty()) {
+            return;
+        }
+        for (UUID groupId : transferGroupIds) {
+            restoreGroup(userId, groupId);
+        }
+    }
+
+    /**
+     * Возвращает обе операции группы в обычный статус и удаляет саму группу перевода.
+     */
+    private void restoreGroup(Long userId, UUID transferGroupId) {
         List<Operation> group = operationRepository
-                .findByUserIdAndTransferGroupId(operation.getUserId(), operation.getTransferGroupId());
+                .findByUserIdAndTransferGroupId(userId, transferGroupId);
 
         for (Operation op : group) {
             op.setType(op.getAmount().compareTo(BigDecimal.ZERO) > 0 ? "INCOME" : "EXPENSE");
             op.setTransferGroupId(null);
             operationRepository.save(op);
         }
+        // Сброс FK у операций должен уйти в БД до удаления группы перевода.
+        operationRepository.flush();
+
+        transferGroupRepository.deleteById(transferGroupId);
     }
 }

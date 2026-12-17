@@ -16,6 +16,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class ImportService {
@@ -79,6 +83,14 @@ public class ImportService {
 
             List<Operation> existing = operationRepository.findByAccountAndDate(userId, accountId, date);
             if (!existing.isEmpty()) {
+                // Замена дня не должна «осиротить» вторую половину перевода:
+                // распускаем затронутые пары целиком до удаления операций дня.
+                Set<UUID> affectedGroups = existing.stream()
+                        .map(Operation::getTransferGroupId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+                transferMatcher.dissolveTransfers(userId, affectedGroups);
+
                 operationRepository.deleteAll(existing);
                 replacedDays++;
             }
