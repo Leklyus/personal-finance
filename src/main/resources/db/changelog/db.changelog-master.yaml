@@ -19,3 +19,5 @@ databaseChangeLog:
       file: db/changelog/009-seed-test-data.yaml
   - include:
       file: db/changelog/015-seed-update-password.yaml
+  - include:
+      file: db/changelog/016-rename-import-batches-touched-days.yaml

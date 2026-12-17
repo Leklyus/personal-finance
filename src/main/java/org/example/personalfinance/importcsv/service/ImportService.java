@@ -14,12 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 public class ImportService {
@@ -42,11 +39,28 @@ public class ImportService {
         this.transferMatcher = transferMatcher;
     }
 
-    public record ImportResult(int added, int replacedDays, int errors) {}
+    public record ImportResult(int added, int touchedDays, int errors) {}
+
+    /** Ключ идентичности операции в рамках дня: сумма + описание. */
+    private record OperationKey(BigDecimal amount, String description) {
+        // BigDecimal в ключе должен сравниваться по значению, а не по scale,
+        // иначе «-180.00» из БД и «-180.0» из файла считались бы разными.
+        OperationKey {
+            amount = amount.stripTrailingZeros();
+        }
+    }
 
     /**
-     * Импортирует CSV-файл. Полная замена дня.
-     * Всем операциям дня проставляется указанная категория.
+     * Импортирует CSV-файл в режиме слияния (union) дня.
+     *
+     * <p>Операции из файла только <b>дополняют</b> уже существующие операции дня по счёту;
+     * существующие операции <b>не удаляются</b>. Для каждого дня строится мультимножество
+     * операций (ключ — сумма + описание, значение — количество вхождений), и добавляются
+     * только недостающие копии: {@code delta = max(0, count_файл − count_БД)}. Благодаря
+     * этому повторный импорт не создаёт дублей, а импорт более старой (неполной) выписки
+     * после новой не теряет данные, и результат не зависит от порядка импорта.
+     *
+     * <p>Всем новым операциям дня проставляется указанная категория.
      */
     @Transactional(rollbackFor = Exception.class)
     public ImportResult importCsv(Long userId, Long accountId, Long categoryId,
@@ -75,48 +89,57 @@ public class ImportService {
         batch = importBatchRepository.save(batch);
 
         int added = 0;
-        int replacedDays = 0;
+        int touchedDays = 0;
 
         for (Map.Entry<LocalDate, List<CsvParser.CsvRow>> entry : grouped.entrySet()) {
             LocalDate date = entry.getKey();
             List<CsvParser.CsvRow> rows = entry.getValue();
 
-            List<Operation> existing = operationRepository.findByAccountAndDate(userId, accountId, date);
-            if (!existing.isEmpty()) {
-                // Замена дня не должна «осиротить» вторую половину перевода:
-                // распускаем затронутые пары целиком до удаления операций дня.
-                Set<UUID> affectedGroups = existing.stream()
-                        .map(Operation::getTransferGroupId)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet());
-                transferMatcher.dissolveTransfers(userId, affectedGroups);
-
-                operationRepository.deleteAll(existing);
-                replacedDays++;
+            // Мультимножество операций дня из файла.
+            Map<OperationKey, Integer> fileCounts = new HashMap<>();
+            for (CsvParser.CsvRow row : rows) {
+                fileCounts.merge(new OperationKey(row.amount(), row.description()), 1, Integer::sum);
             }
 
-            for (CsvParser.CsvRow row : rows) {
-                Operation op = new Operation();
-                op.setUserId(userId);
-                op.setAccount(account);
-                op.setCategory(category);
-                op.setOperationDate(date);
-                op.setAmount(row.amount());
-                op.setDescription(row.description());
-                op.setType(row.amount().compareTo(BigDecimal.ZERO) > 0 ? "INCOME" : "EXPENSE");
-                op.setImportBatch(batch);
-                operationRepository.save(op);
-                added++;
+            // Мультимножество уже существующих операций дня в БД.
+            List<Operation> existing = operationRepository.findByAccountAndDate(userId, accountId, date);
+            Map<OperationKey, Integer> dbCounts = new HashMap<>();
+            for (Operation op : existing) {
+                dbCounts.merge(new OperationKey(op.getAmount(), op.getDescription()), 1, Integer::sum);
+            }
+
+            // Добавляем только недостающие копии. Ничего не удаляем.
+            boolean dayTouched = false;
+            for (Map.Entry<OperationKey, Integer> fileEntry : fileCounts.entrySet()) {
+                OperationKey key = fileEntry.getKey();
+                int missing = fileEntry.getValue() - dbCounts.getOrDefault(key, 0);
+                for (int i = 0; i < missing; i++) {
+                    Operation op = new Operation();
+                    op.setUserId(userId);
+                    op.setAccount(account);
+                    op.setCategory(category);
+                    op.setOperationDate(date);
+                    op.setAmount(key.amount());
+                    op.setDescription(key.description());
+                    op.setType(key.amount().compareTo(BigDecimal.ZERO) > 0 ? "INCOME" : "EXPENSE");
+                    op.setImportBatch(batch);
+                    operationRepository.save(op);
+                    added++;
+                    dayTouched = true;
+                }
+            }
+            if (dayTouched) {
+                touchedDays++;
             }
         }
 
         batch.setAddedCount(added);
-        batch.setReplacedDaysCount(replacedDays);
+        batch.setTouchedDaysCount(touchedDays);
         batch.setErrorCount(parsed.errorRows());
         importBatchRepository.save(batch);
 
         transferMatcher.matchTransfers(userId);
 
-        return new ImportResult(added, replacedDays, parsed.errorRows());
+        return new ImportResult(added, touchedDays, parsed.errorRows());
     }
 }

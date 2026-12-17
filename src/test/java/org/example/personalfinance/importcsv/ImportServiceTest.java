@@ -1,11 +1,69 @@
 package org.example.personalfinance.importcsv;
 
+import org.example.personalfinance.account.entity.Account;
+import org.example.personalfinance.account.repository.AccountRepository;
+import org.example.personalfinance.category.entity.Category;
+import org.example.personalfinance.category.repository.CategoryRepository;
+import org.example.personalfinance.importcsv.entity.ImportBatch;
 import org.example.personalfinance.importcsv.parser.CsvParser;
+import org.example.personalfinance.importcsv.repository.ImportBatchRepository;
+import org.example.personalfinance.importcsv.service.ImportService;
+import org.example.personalfinance.operation.entity.Operation;
+import org.example.personalfinance.operation.repository.OperationRepository;
+import org.example.personalfinance.transfer.service.TransferMatcher;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ImportServiceTest {
+
+    private final Long userId = 1L;
+    private final Long accountId = 10L;
+    private final Long categoryId = 100L;
+
+    private ImportBatchRepository importBatchRepository;
+    private OperationRepository operationRepository;
+    private AccountRepository accountRepository;
+    private CategoryRepository categoryRepository;
+    private TransferMatcher transferMatcher;
+    private ImportService importService;
+
+    /** Существующие операции по дням, накапливаются вызовами givenExisting. */
+    private final java.util.Map<LocalDate, List<Operation>> existingByDate = new java.util.HashMap<>();
+
+    @BeforeEach
+    void setUp() {
+        importBatchRepository = Mockito.mock(ImportBatchRepository.class);
+        operationRepository = Mockito.mock(OperationRepository.class);
+        accountRepository = Mockito.mock(AccountRepository.class);
+        categoryRepository = Mockito.mock(CategoryRepository.class);
+        transferMatcher = Mockito.mock(TransferMatcher.class);
+
+        importService = new ImportService(importBatchRepository, operationRepository,
+                accountRepository, categoryRepository, transferMatcher);
+
+        Mockito.when(accountRepository.findByIdAndUserId(accountId, userId))
+                .thenReturn(Optional.of(new Account()));
+        Mockito.when(categoryRepository.findByIdAndUserId(categoryId, userId))
+                .thenReturn(Optional.of(new Category()));
+        Mockito.when(importBatchRepository.save(Mockito.any(ImportBatch.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        Mockito.when(operationRepository.findByAccountAndDate(Mockito.eq(userId), Mockito.eq(accountId), Mockito.any()))
+                .thenAnswer(inv -> {
+                    LocalDate day = inv.getArgument(2);
+                    return existingByDate.getOrDefault(day, List.of());
+                });
+    }
+
+    // ---------- CsvParser ----------
 
     @Test
     void shouldParseValidCsvHeader() {
@@ -24,8 +82,8 @@ class ImportServiceTest {
         String csv = "date;amount;description\n2026-01-01;-100.00;Кофе\n2026-01-01;+50.00;Кэшбэк\n";
         CsvParser.ParseResult result = CsvParser.parse(csv);
         assertThat(result.errorRows()).isZero();
-        assertThat(result.validDays()).containsKey(java.time.LocalDate.of(2026, 1, 1));
-        assertThat(result.validDays().get(java.time.LocalDate.of(2026, 1, 1))).hasSize(2);
+        assertThat(result.validDays()).containsKey(LocalDate.of(2026, 1, 1));
+        assertThat(result.validDays().get(LocalDate.of(2026, 1, 1))).hasSize(2);
     }
 
     @Test
@@ -34,5 +92,113 @@ class ImportServiceTest {
         CsvParser.ParseResult result = CsvParser.parse(csv);
         assertThat(result.validDays()).isEmpty();
         assertThat(result.errorRows()).isEqualTo(2);
+    }
+
+    // ---------- Слияние (union) дня ----------
+
+    @Test
+    void oldStatementDoesNotDeleteNewOperations() {
+        // В БД уже лежат 3 кофе (вечерняя выписка).
+        givenExisting("2026-06-01", "-180.00", "Кофе", 3);
+
+        // Импортируем утреннюю выписку с 2 кофе за тот же день.
+        String csv = "date;amount;description\n2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n";
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "morning.csv", csv);
+
+        // Ничего не добавляется, существующие операции не удаляются.
+        assertThat(result.added()).isZero();
+        assertThat(result.touchedDays()).isZero();
+        Mockito.verify(operationRepository, Mockito.never()).deleteAll(Mockito.any());
+    }
+
+    @Test
+    void newerStatementAddsMissingOperations() {
+        // В БД уже лежат 2 кофе (утренняя выписка).
+        givenExisting("2026-06-01", "-180.00", "Кофе", 2);
+
+        // Импортируем вечернюю выписку с 3 кофе.
+        String csv = "date;amount;description\n" +
+                "2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n";
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "evening.csv", csv);
+
+        // Добавляется ровно одна недостающая копия.
+        assertThat(result.added()).isEqualTo(1);
+        assertThat(result.touchedDays()).isEqualTo(1);
+    }
+
+    @Test
+    void reimportOfSameFileIsIdempotent() {
+        givenExisting("2026-06-01", "-180.00", "Кофе", 2);
+        givenExisting("2026-06-01", "-50.00", "Чай", 1);
+
+        String csv = "date;amount;description\n" +
+                "2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n2026-06-01;-50.00;Чай\n";
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "same.csv", csv);
+
+        assertThat(result.added()).isZero();
+        assertThat(result.touchedDays()).isZero();
+    }
+
+    @Test
+    void importIntoEmptyDayInsertsAllRows() {
+        givenExisting("2026-06-01", "-180.00", "Кофе", 0);
+
+        String csv = "date;amount;description\n" +
+                "2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n";
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "new.csv", csv);
+
+        assertThat(result.added()).isEqualTo(2);
+        assertThat(result.touchedDays()).isEqualTo(1);
+    }
+
+    @Test
+    void amountScaleIsNormalizedForMatching() {
+        // В БД сумма записана как -180.00, в файле — как -180.0: это одна и та же операция.
+        givenExisting("2026-06-01", "-180.00", "Кофе", 1);
+
+        String csv = "date;amount;description\n2026-06-01;-180.0;Кофе\n";
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "scale.csv", csv);
+
+        assertThat(result.added()).isZero();
+    }
+
+    @Test
+    void newOperationsKeepCategoryAndSign() {
+        givenExisting("2026-06-01", "-180.00", "Кофе", 0);
+
+        String csv = "date;amount;description\n2026-06-01;-180.00;Кофе\n2026-06-01;+200.00;Кэшбэк\n";
+        importService.importCsv(userId, accountId, categoryId, "sign.csv", csv);
+
+        ArgumentCaptor<Operation> captor = ArgumentCaptor.forClass(Operation.class);
+        Mockito.verify(operationRepository, Mockito.times(2)).save(captor.capture());
+        List<Operation> saved = captor.getAllValues();
+        assertThat(saved).anySatisfy(op -> {
+            assertThat(op.getAmount()).isEqualByComparingTo("-180.00");
+            assertThat(op.getType()).isEqualTo("EXPENSE");
+        });
+        assertThat(saved).anySatisfy(op -> {
+            assertThat(op.getAmount()).isEqualByComparingTo("+200.00");
+            assertThat(op.getType()).isEqualTo("INCOME");
+        });
+        assertThat(saved).allSatisfy(op -> assertThat(op.getCategory()).isNotNull());
+    }
+
+    @Test
+    void invalidHeaderRejected() {
+        assertThatThrownBy(() -> importService.importCsv(userId, accountId, categoryId,
+                "bad.csv", "wrong;header\n2026-06-01;-180.00;Кофе\n"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("заголовок");
+    }
+
+    /** Настраивает findByAccountAndDate: за день накапливаются операции с указанными суммой/описанием. */
+    private void givenExisting(String date, String amount, String description, int count) {
+        LocalDate day = LocalDate.parse(date);
+        for (int i = 0; i < count; i++) {
+            Operation op = new Operation();
+            op.setAmount(new BigDecimal(amount));
+            op.setDescription(description);
+            existingByDate.computeIfAbsent(day, k -> new ArrayList<>()).add(op);
+        }
     }
 }

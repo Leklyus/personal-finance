@@ -1,0 +1,12 @@
+databaseChangeLog:
+  # Переход от «полной замены дня» к «слиянию дня»:
+  # счётчик заменённых дней заменён на счётчик затронутых дней.
+  - changeSet:
+      id: 016-rename-replaced-days-to-touched-days
+      author: developer
+      changes:
+        - renameColumn:
+            tableName: import_batches
+            oldColumnName: replaced_days_count
+            newColumnName: touched_days_count
+            columnDataType: INT

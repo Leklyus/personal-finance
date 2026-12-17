@@ -122,30 +122,6 @@ public class TransferMatcher {
     }
 
     /**
-     * Распускает пары переводов целиком перед заменой дня при импорте.
-     *
-     * <p>Если удаляемая операция дня входила в пару перевода, вторая половина (на другом
-     * счёте, возможно в другой день) осталась бы со {@code type = TRANSFER} и старым
-     * {@code transfer_group_id} и никогда не попала бы в кандидаты
-     * ({@code transfer_group_id IS NULL AND type <> 'TRANSFER'}). Поэтому пара распускается
-     * целиком: обе операции возвращаются в {@code INCOME}/{@code EXPENSE}, привязка к группе
-     * очищается. После вставки новых операций дня {@link #matchTransfers(Long)} соберёт
-     * перевод заново.
-     *
-     * @param userId          владелец операций (поиск не выходит за пределы одного пользователя)
-     * @param transferGroupIds идентификаторы групп переводов, затронутых заменой дня
-     */
-    @Transactional
-    public void dissolveTransfers(Long userId, Collection<UUID> transferGroupIds) {
-        if (transferGroupIds == null || transferGroupIds.isEmpty()) {
-            return;
-        }
-        for (UUID groupId : transferGroupIds) {
-            restoreGroup(userId, groupId);
-        }
-    }
-
-    /**
      * Возвращает обе операции группы в обычный статус и удаляет саму группу перевода.
      */
     private void restoreGroup(Long userId, UUID transferGroupId) {

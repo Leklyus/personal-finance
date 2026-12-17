@@ -26,8 +26,8 @@ public class ImportBatch {
     @Column(name = "added_count", nullable = false)
     private int addedCount = 0;
 
-    @Column(name = "replaced_days_count", nullable = false)
-    private int replacedDaysCount = 0;
+    @Column(name = "touched_days_count", nullable = false)
+    private int touchedDaysCount = 0;
 
     @Column(name = "error_count", nullable = false)
     private int errorCount = 0;
@@ -55,8 +55,8 @@ public class ImportBatch {
     public int getAddedCount() { return addedCount; }
     public void setAddedCount(int addedCount) { this.addedCount = addedCount; }
 
-    public int getReplacedDaysCount() { return replacedDaysCount; }
-    public void setReplacedDaysCount(int replacedDaysCount) { this.replacedDaysCount = replacedDaysCount; }
+    public int getTouchedDaysCount() { return touchedDaysCount; }
+    public void setTouchedDaysCount(int touchedDaysCount) { this.touchedDaysCount = touchedDaysCount; }
 
     public int getErrorCount() { return errorCount; }
     public void setErrorCount(int errorCount) { this.errorCount = errorCount; }

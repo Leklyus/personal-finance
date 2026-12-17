@@ -16,7 +16,7 @@
             <th>Дата импорта</th>
             <th>Файл</th>
             <th>Добавлено</th>
-            <th>Заменено дней</th>
+            <th>Затронуто дней</th>
             <th>Ошибки</th>
         </tr>
         </thead>
@@ -25,7 +25,7 @@
             <td th:text="${batch.importedAt}">2026-01-01T00:00</td>
             <td th:text="${batch.filename}">test1.csv</td>
             <td th:text="${batch.addedCount}">0</td>
-            <td th:text="${batch.replacedDaysCount}">0</td>
+            <td th:text="${batch.touchedDaysCount}">0</td>
             <td th:text="${batch.errorCount}">0</td>
         </tr>
         </tbody>

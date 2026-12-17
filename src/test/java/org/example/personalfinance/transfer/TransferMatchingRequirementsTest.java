@@ -240,39 +240,11 @@ class TransferMatchingRequirementsTest {
                 .findByUserIdAndTransferGroupId(Mockito.anyLong(), Mockito.any());
     }
 
-    // ---------- 4.6.2 п.7 / 4.7.2: замена дня не ломает перевод ----------
-
-    @Test
-    void dissolveTransfersRestoresBothHalvesAndDeletesGroup() {
-        UUID groupId = UUID.randomUUID();
-        Operation debit = operation(1L, -5000, "Списание", LocalDate.of(2026, 6, 1), accountA, "TRANSFER");
-        debit.setTransferGroupId(groupId);
-        Operation credit = operation(2L, 5000, "Зачисление", LocalDate.of(2026, 6, 1), accountB, "TRANSFER");
-        credit.setTransferGroupId(groupId);
-        Mockito.when(operationRepository.findByUserIdAndTransferGroupId(userId, groupId))
-                .thenReturn(List.of(debit, credit));
-
-        matcher.dissolveTransfers(userId, List.of(groupId));
-
-        assertThat(debit.getType()).isEqualTo("EXPENSE");
-        assertThat(credit.getType()).isEqualTo("INCOME");
-        assertThat(debit.getTransferGroupId()).isNull();
-        assertThat(credit.getTransferGroupId()).isNull();
-        Mockito.verify(transferGroupRepository).deleteById(groupId);
-    }
-
-    @Test
-    void dissolveTransfersIgnoresEmptyCollection() {
-        matcher.dissolveTransfers(userId, List.of());
-
-        Mockito.verify(operationRepository, Mockito.never())
-                .findByUserIdAndTransferGroupId(Mockito.anyLong(), Mockito.any());
-        Mockito.verify(transferGroupRepository, Mockito.never()).deleteById(Mockito.any());
-    }
+    // ---------- 4.6.2 п.7 / 4.7.2: повторный импорт не ломает перевод ----------
 
     @Test
     void reimportOfSingleAccountStillMatchesTransfer() {
-        // После распуска пары повторный поиск должен собрать перевод заново.
+        // Слияние дня не удаляет операции, поэтому повторный поиск собирает перевод заново.
         Operation debit = operation(1L, -5000, "Списание", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
         Operation credit = operation(2L, 5000, "Зачисление", LocalDate.of(2026, 6, 1), accountB, "INCOME");
         Mockito.when(operationRepository.findUnassignedForTransfer(userId))
