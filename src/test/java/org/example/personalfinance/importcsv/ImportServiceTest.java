@@ -2,8 +2,6 @@ package org.example.personalfinance.importcsv;
 
 import org.example.personalfinance.account.entity.Account;
 import org.example.personalfinance.account.repository.AccountRepository;
-import org.example.personalfinance.category.entity.Category;
-import org.example.personalfinance.category.repository.CategoryRepository;
 import org.example.personalfinance.importcsv.entity.ImportBatch;
 import org.example.personalfinance.importcsv.parser.CsvParser;
 import org.example.personalfinance.importcsv.repository.ImportBatchRepository;
@@ -27,12 +25,10 @@ class ImportServiceTest {
 
     private final Long userId = 1L;
     private final Long accountId = 10L;
-    private final Long categoryId = 100L;
 
     private ImportBatchRepository importBatchRepository;
     private OperationRepository operationRepository;
     private AccountRepository accountRepository;
-    private CategoryRepository categoryRepository;
     private TransferMatcher transferMatcher;
     private ImportService importService;
 
@@ -44,16 +40,13 @@ class ImportServiceTest {
         importBatchRepository = Mockito.mock(ImportBatchRepository.class);
         operationRepository = Mockito.mock(OperationRepository.class);
         accountRepository = Mockito.mock(AccountRepository.class);
-        categoryRepository = Mockito.mock(CategoryRepository.class);
         transferMatcher = Mockito.mock(TransferMatcher.class);
 
         importService = new ImportService(importBatchRepository, operationRepository,
-                accountRepository, categoryRepository, transferMatcher);
+                accountRepository, transferMatcher);
 
         Mockito.when(accountRepository.findByIdAndUserId(accountId, userId))
                 .thenReturn(Optional.of(new Account()));
-        Mockito.when(categoryRepository.findByIdAndUserId(categoryId, userId))
-                .thenReturn(Optional.of(new Category()));
         Mockito.when(importBatchRepository.save(Mockito.any(ImportBatch.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
         Mockito.when(operationRepository.findByAccountAndDate(Mockito.eq(userId), Mockito.eq(accountId), Mockito.any()))
@@ -103,7 +96,7 @@ class ImportServiceTest {
 
         // Импортируем утреннюю выписку с 2 кофе за тот же день.
         String csv = "date;amount;description\n2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n";
-        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "morning.csv", csv);
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, "morning.csv", csv);
 
         // Ничего не добавляется, существующие операции не удаляются.
         assertThat(result.added()).isZero();
@@ -119,7 +112,7 @@ class ImportServiceTest {
         // Импортируем вечернюю выписку с 3 кофе.
         String csv = "date;amount;description\n" +
                 "2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n";
-        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "evening.csv", csv);
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, "evening.csv", csv);
 
         // Добавляется ровно одна недостающая копия.
         assertThat(result.added()).isEqualTo(1);
@@ -133,7 +126,7 @@ class ImportServiceTest {
 
         String csv = "date;amount;description\n" +
                 "2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n2026-06-01;-50.00;Чай\n";
-        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "same.csv", csv);
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, "same.csv", csv);
 
         assertThat(result.added()).isZero();
         assertThat(result.touchedDays()).isZero();
@@ -145,7 +138,7 @@ class ImportServiceTest {
 
         String csv = "date;amount;description\n" +
                 "2026-06-01;-180.00;Кофе\n2026-06-01;-180.00;Кофе\n";
-        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "new.csv", csv);
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, "new.csv", csv);
 
         assertThat(result.added()).isEqualTo(2);
         assertThat(result.touchedDays()).isEqualTo(1);
@@ -157,17 +150,17 @@ class ImportServiceTest {
         givenExisting("2026-06-01", "-180.00", "Кофе", 1);
 
         String csv = "date;amount;description\n2026-06-01;-180.0;Кофе\n";
-        ImportService.ImportResult result = importService.importCsv(userId, accountId, categoryId, "scale.csv", csv);
+        ImportService.ImportResult result = importService.importCsv(userId, accountId, "scale.csv", csv);
 
         assertThat(result.added()).isZero();
     }
 
     @Test
-    void newOperationsKeepCategoryAndSign() {
+    void newOperationsHaveNoCategoryAndCorrectSign() {
         givenExisting("2026-06-01", "-180.00", "Кофе", 0);
 
         String csv = "date;amount;description\n2026-06-01;-180.00;Кофе\n2026-06-01;+200.00;Кэшбэк\n";
-        importService.importCsv(userId, accountId, categoryId, "sign.csv", csv);
+        importService.importCsv(userId, accountId, "sign.csv", csv);
 
         ArgumentCaptor<Operation> captor = ArgumentCaptor.forClass(Operation.class);
         Mockito.verify(operationRepository, Mockito.times(2)).save(captor.capture());
@@ -180,12 +173,13 @@ class ImportServiceTest {
             assertThat(op.getAmount()).isEqualByComparingTo("+200.00");
             assertThat(op.getType()).isEqualTo("INCOME");
         });
-        assertThat(saved).allSatisfy(op -> assertThat(op.getCategory()).isNotNull());
+        // Вариант A: при импорте категория не задаётся — размечается вручную.
+        assertThat(saved).allSatisfy(op -> assertThat(op.getCategory()).isNull());
     }
 
     @Test
     void invalidHeaderRejected() {
-        assertThatThrownBy(() -> importService.importCsv(userId, accountId, categoryId,
+        assertThatThrownBy(() -> importService.importCsv(userId, accountId,
                 "bad.csv", "wrong;header\n2026-06-01;-180.00;Кофе\n"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("заголовок");

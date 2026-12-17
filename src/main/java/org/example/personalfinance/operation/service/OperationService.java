@@ -1,5 +1,7 @@
 package org.example.personalfinance.operation.service;
 
+import org.example.personalfinance.category.entity.Category;
+import org.example.personalfinance.category.repository.CategoryRepository;
 import org.example.personalfinance.operation.entity.Operation;
 import org.example.personalfinance.operation.repository.OperationRepository;
 import org.springframework.stereotype.Service;
@@ -11,9 +13,12 @@ import java.util.Optional;
 public class OperationService {
 
     private final OperationRepository operationRepository;
+    private final CategoryRepository categoryRepository;
 
-    public OperationService(OperationRepository operationRepository) {
+    public OperationService(OperationRepository operationRepository,
+                            CategoryRepository categoryRepository) {
         this.operationRepository = operationRepository;
+        this.categoryRepository = categoryRepository;
     }
 
     @Transactional(readOnly = true)
@@ -39,6 +44,12 @@ public class OperationService {
                 .filter(op -> op.getUserId().equals(userId));
     }
 
+    /**
+     * Ручная разметка операции после импорта: назначает/меняет категорию и описание.
+     * Изменять сумму, дату или счёт запрещено (данные должны соответствовать выписке).
+     *
+     * @param categoryId новая категория (владение проверяется); {@code null} — очистить категорию
+     */
     @Transactional
     public Operation updateCategoryAndDescription(Long id, Long userId,
                                                      Long categoryId, String description) {
@@ -46,7 +57,11 @@ public class OperationService {
                 .filter(op -> op.getUserId().equals(userId))
                 .orElseThrow(() -> new IllegalArgumentException("Operation not found"));
         if (categoryId != null) {
-            operation.setCategory(null); // TODO: set category by id
+            Category category = categoryRepository.findByIdAndUserId(categoryId, userId)
+                    .orElseThrow(() -> new IllegalArgumentException("Категория не найдена"));
+            operation.setCategory(category);
+        } else {
+            operation.setCategory(null);
         }
         if (description != null) {
             operation.setDescription(description);

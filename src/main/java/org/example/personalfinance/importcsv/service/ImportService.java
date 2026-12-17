@@ -2,8 +2,6 @@ package org.example.personalfinance.importcsv.service;
 
 import org.example.personalfinance.account.entity.Account;
 import org.example.personalfinance.account.repository.AccountRepository;
-import org.example.personalfinance.category.entity.Category;
-import org.example.personalfinance.category.repository.CategoryRepository;
 import org.example.personalfinance.importcsv.entity.ImportBatch;
 import org.example.personalfinance.importcsv.parser.CsvParser;
 import org.example.personalfinance.importcsv.repository.ImportBatchRepository;
@@ -24,18 +22,15 @@ public class ImportService {
     private final ImportBatchRepository importBatchRepository;
     private final OperationRepository operationRepository;
     private final AccountRepository accountRepository;
-    private final CategoryRepository categoryRepository;
     private final TransferMatcher transferMatcher;
 
     public ImportService(ImportBatchRepository importBatchRepository,
                          OperationRepository operationRepository,
                          AccountRepository accountRepository,
-                         CategoryRepository categoryRepository,
                          TransferMatcher transferMatcher) {
         this.importBatchRepository = importBatchRepository;
         this.operationRepository = operationRepository;
         this.accountRepository = accountRepository;
-        this.categoryRepository = categoryRepository;
         this.transferMatcher = transferMatcher;
     }
 
@@ -60,16 +55,16 @@ public class ImportService {
      * этому повторный импорт не создаёт дублей, а импорт более старой (неполной) выписки
      * после новой не теряет данные, и результат не зависит от порядка импорта.
      *
-     * <p>Всем новым операциям дня проставляется указанная категория.
+     * <p>Категория при импорте <b>не задаётся</b>: все созданные операции получают
+     * {@code category_id = NULL} и размечаются пользователем вручную после импорта.
+     * Это позволяет разнородным операциям одного файла (например, зарплата и кофе)
+     * иметь разные категории.
      */
     @Transactional(rollbackFor = Exception.class)
-    public ImportResult importCsv(Long userId, Long accountId, Long categoryId,
+    public ImportResult importCsv(Long userId, Long accountId,
                                   String filename, String csvContent) {
         Account account = accountRepository.findByIdAndUserId(accountId, userId)
                 .orElseThrow(() -> new IllegalArgumentException("Счёт не найден"));
-
-        Category category = categoryRepository.findByIdAndUserId(categoryId, userId)
-                .orElseThrow(() -> new IllegalArgumentException("Категория не найдена"));
 
         if (csvContent == null || csvContent.isBlank()) {
             throw new IllegalArgumentException("Файл пустой");
@@ -117,7 +112,7 @@ public class ImportService {
                     Operation op = new Operation();
                     op.setUserId(userId);
                     op.setAccount(account);
-                    op.setCategory(category);
+                    op.setCategory(null);
                     op.setOperationDate(date);
                     op.setAmount(key.amount());
                     op.setDescription(key.description());

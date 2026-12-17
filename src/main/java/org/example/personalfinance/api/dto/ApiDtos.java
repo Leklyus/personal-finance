@@ -37,6 +37,11 @@ public final class ApiDtos {
             @Schema(description = "Название счёта") String accountName,
             @Schema(description = "Название категории") String categoryName) {}
 
+    @Schema(description = "Изменение категории/описания операции")
+    public record OperationUpdateDto(
+            @Schema(description = "Идентификатор категории (null — очистить)") Long categoryId,
+            @Schema(description = "Описание") String description) {}
+
     @Schema(description = "Бюджет по категории на месяц")
     public record BudgetDto(
             @Schema(description = "Идентификатор") Long id,
