@@ -6,7 +6,7 @@
 
 ```
 .
-├── Dockerfile              # Runtime-образ (Temurin 25 JRE)
+├── Dockerfile              # Multi-stage: сборка (Maven/JDK 21) + runtime (Temurin 21 JRE)
 ├── docker-compose.yml      # Запуск: PostgreSQL + Backend
 ├── .dockerignore           # Исключение файлов из build-контекста
 ├── DOCKER.md               # Полная документация
@@ -16,29 +16,21 @@
 
 ## Быстрый старт
 
-### 1. Собрать JAR локально
+### 1. Собрать и запустить стек
 
 ```bash
-# Собрать проект (без тестов для скорости)
-mvn package -DskipTests
-
-# Или через IDE: Maven → Lifecycle → package
-```
-
-После сборки файл появится в `target/personal-finance-1.0-SNAPSHOT.jar`.
-
-### 2. Запустить Docker-стек
-
-```bash
-# Запустить PostgreSQL + Backend (без сборки, JAR готов)
-docker compose up -d
+# Собрать образ backend (компиляция идёт внутри Docker) и запустить
+docker compose up -d --build
 ```
 
 Это запустит:
 - **PostgreSQL 16** — база данных `finance_db`
 - **Backend** — Spring Boot на порту `8080`
 
-### 3. Проверка
+Компиляция и упаковка JAR выполняются внутри контейнера на этапе сборки —
+локальный Maven не нужен.
+
+### 2. Проверка
 
 ```bash
 # Статус контейнеров
@@ -51,7 +43,7 @@ docker compose logs -f backend
 docker compose logs -f postgres
 ```
 
-### 4. Остановка и запуск
+### 3. Остановка и запуск
 
 ```bash
 # Остановить контейнеры (данные БД сохраняются в volumes)
@@ -123,14 +115,14 @@ spring:
 
 ```
 ┌─────────────────────────────────────────┐
-│  docker compose up -d                   │
+│  docker compose up -d --build           │
 ├─────────────────────────────────────────┤
 │                                         │
 │  finance-network (bridge)               │
 │  ┌──────────────┐    ┌───────────────┐  │
 │  │  backend     │───▶│   postgres    │  │
 │  │  :8080       │    │  :5432        │  │
-│  │  Temurin 25  │    │  Alpine       │  │
+│  │  Temurin 21  │    │  Alpine       │  │
 │  └──────────────┘    └───────────────┘  │
 │       ▲                    │            │
 │       │            postgres_data (vol)  │
@@ -141,7 +133,9 @@ spring:
   localhost:5432  ← БД
 ```
 
-**Важно:** Сборка Maven идёт локально (на вашем JDK), Docker запускает только runtime-образ с Temurin 25 JRE.
+**Важно:** образ backend собирается по multi-stage схеме. Первый stage
+(`maven:3.9-eclipse-temurin-21-alpine`) компилирует проект и собирает JAR,
+второй (runtime) — лёгкий `eclipse-temurin:21-jre-alpine` с готовым JAR.
 
 ## Запуск без Docker Compose
 
@@ -169,7 +163,7 @@ docker run -d \
   -e SPRING_DATASOURCE_USERNAME=finance \
   -e SPRING_DATASOURCE_PASSWORD=finance123 \
   -v $(pwd)/target/personal-finance-1.0-SNAPSHOT.jar:/app.jar \
-  eclipse-temurin:25-jre-alpine \
+  eclipse-temurin:21-jre-alpine \
   java -jar -Xmx512m /app.jar
 ```
 
@@ -181,8 +175,8 @@ docker run -d \
 # Проверить логи backend
 docker compose logs backend
 
-# Пересобрать JAR локально
-mvn package -DskipTests
+# Пересобрать образ backend
+docker compose build backend
 
 # Перезапустить
 docker compose up -d
@@ -207,53 +201,22 @@ ports:
   - "8081:8080"
 ```
 
-### JAR не найден
+### Сборка backend падает
 
 ```bash
-# Убедиться, что JAR собран
-ls -la target/*.jar
+# Посмотреть логи сборки образа
+docker compose build backend --progress=plain
 
-# Если нет — собрать
-mvn package -DskipTests
+# Пересобрать без кэша
+docker compose build --no-cache backend
 ```
 
 ## Сравнение подходов
 
 | Подход | Когда использовать | Скорость |
 |---|---|---|
-| `docker compose up -d` | Готовый JAR, обычный запуск | ~10 сек |
-| `mvn package && docker compose up -d` | Полный цикл разработки | ~15 сек |
-
-## Команды управления
-
-| Команда | Контейнеры | Сети | Volumes (БД) |
-|---|---|---|---|
-| `docker compose up -d` | Создаёт и запускает | Создаёт | Создаёт (если нет) |
-| `docker compose start` | Запускает | Сохраняет | Сохраняет |
-| `docker compose stop` | Останавливает | Сохраняет | Сохраняет |
-| `docker compose restart` | Перезапускает | Сохраняет | Сохраняет |
-| `docker compose down` | Удаляет | Удаляет | Сохраняет |
-| `docker compose down -v` | Удаляет | Удаляет | **Удаляет** |
-
-**Рекомендация:** для повседневной работы используйте `stop` / `start` — контейнеры и данные сохраняются.
-
-## Как сохраняются данные
-
-Данные БД хранятся в Docker volume `postgres_data`. Она создаётся один раз и живёт независимо от контейнеров:
-
-```bash
-# Проверить объём volume
-docker volume ls | grep postgres_data
-
-# Посмотреть содержимое volume
-docker run --rm -v postgres_data:/data -w /data alpine ls -la /data
-
-# Создать бэкап БД
-docker compose exec postgres pg_dump -U finance finance_db > backup.sql
-
-# Восстановить из бэкапа
-docker compose exec -T postgres psql -U finance finance_db < backup.sql
-```
+| `docker compose up -d` | Готовый образ, обычный запуск | ~10 сек |
+| `docker compose up -d --build` | Полный цикл: пересборка и запуск | ~1–2 мин |
 
 ## Команды управления
 
@@ -299,19 +262,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Set up JDK 25
+
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '25'
+          java-version: '21'
           distribution: 'temurin'
-      
-      - name: Build with Maven
-        run: mvn package -DskipTests
-      
+
       - name: Build Docker image
         run: docker build -t personal-finance:latest .
-      
+
       - name: Run Docker Compose
         run: docker compose up -d
 ```
