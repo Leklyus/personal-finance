@@ -13,11 +13,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -32,7 +34,9 @@ class ImportServiceTest {
     private TransferMatcher transferMatcher;
     private ImportService importService;
 
-    /** Существующие операции по дням, накапливаются вызовами givenExisting. */
+    /**
+     * Существующие операции по дням, накапливаются вызовами givenExisting.
+     */
     private final java.util.Map<LocalDate, List<Operation>> existingByDate = new java.util.HashMap<>();
 
     @BeforeEach
@@ -185,7 +189,31 @@ class ImportServiceTest {
                 .hasMessageContaining("заголовок");
     }
 
-    /** Настраивает findByAccountAndDate: за день накапливаются операции с указанными суммой/описанием. */
+    @Test
+    void importTriggersTransferMatchingForCurrentUser() {
+        // После вставки операций дня запускается поиск пар переводов по текущему пользователю
+        // (SPEC 4.6.2 п.7): половина перевода из этого файла может быть сопоставлена
+        // с ранее импортированной половиной из другого файла.
+        givenExisting("2026-06-01", "-5000.00", "Перевод на карту", 0);
+
+        String csv = "date;amount;description\n2026-06-01;-5000.00;Перевод на карту\n";
+        importService.importCsv(userId, accountId, "wallet.csv", csv);
+
+        Mockito.verify(transferMatcher).matchTransfers(userId);
+    }
+
+    @Test
+    void invalidHeaderDoesNotTriggerTransferMatching() {
+        assertThatThrownBy(() -> importService.importCsv(userId, accountId,
+                "bad.csv", "wrong;header\n2026-06-01;-180.00;Кофе\n"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        Mockito.verify(transferMatcher, Mockito.never()).matchTransfers(Mockito.anyLong());
+    }
+
+    /**
+     * Настраивает findByAccountAndDate: за день накапливаются операции с указанными суммой/описанием.
+     */
     private void givenExisting(String date, String amount, String description, int count) {
         LocalDate day = LocalDate.parse(date);
         for (int i = 0; i < count; i++) {
