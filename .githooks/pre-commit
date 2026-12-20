@@ -20,12 +20,47 @@ if [ "$SKIP_TESTS" = "1" ]; then
     exit 0
 fi
 
-if ! command -v mvn >/dev/null 2>&1; then
-    echo "[pre-commit] Maven (mvn) не найден в PATH — пропускаю тесты."
-    echo "[pre-commit] Установите Maven или закоммитьте с SKIP_TESTS=1 (осознанно)."
-    exit 0
+# Git запускает хуки в урезанном окружении: PATH без ~/.sdkman, brew и т.п.,
+# а JAVA_HOME может быть не задан. Поэтому:
+#   1) предпочитаем Maven Wrapper (./mvnw) — он сам скачает нужную версию Maven;
+#   2) при отсутствии JAVA_HOME подставляем найденный JDK, чтобы ./mvnw работал.
+ROOT_DIR=$(git rev-parse --show-toplevel)
+cd "$ROOT_DIR"
+
+if [ -z "$JAVA_HOME" ] || [ ! -x "$JAVA_HOME/bin/java" ]; then
+    for candidate in \
+        /usr/libexec/java_home \
+        "$HOME/.sdkman/candidates/java/current" \
+        /opt/homebrew/opt/openjdk@21 \
+        /usr/local/opt/openjdk@21 \
+        /Library/Java/JavaVirtualMachines/*/Contents/Home \
+        "$HOME/Library/Java/JavaVirtualMachines"/*; do
+        if [ -x "$candidate/bin/java" ]; then
+            JAVA_HOME="$candidate"
+            break
+        fi
+        if [ -x "$candidate" ] && "$candidate" -v 21 >/dev/null 2>&1; then
+            JAVA_HOME=$("$candidate" -v 21)
+            break
+        fi
+    done
+fi
+if [ -n "$JAVA_HOME" ]; then
+    export JAVA_HOME
+    PATH="$JAVA_HOME/bin:$PATH"
+    export PATH
 fi
 
-echo "[pre-commit] Запуск юнит-тестов (mvn -q -Dtest='*Test' test)..."
-mvn -q -Dtest='*Test' test
+if [ -x "./mvnw" ]; then
+    MVN="./mvnw"
+elif command -v mvn >/dev/null 2>&1; then
+    MVN="mvn"
+else
+    echo "[pre-commit] Не найден ни ./mvnw, ни mvn в PATH — тесты пропустить нельзя."
+    echo "[pre-commit] Установите JDK 21 (тогда сработает ./mvnw) или закоммитьте с SKIP_TESTS=1 (осознанно)."
+    exit 1
+fi
+
+echo "[pre-commit] Запуск юнит-тестов ($MVN -q -Dtest='*Test' test)..."
+"$MVN" -q -Dtest='*Test' test
 echo "[pre-commit] Тесты пройдены."
