@@ -1,5 +1,6 @@
 package org.example.personalfinance.transfer.service;
 
+import org.example.personalfinance.account.repository.AccountOwnerRepository;
 import org.example.personalfinance.operation.entity.Operation;
 import org.example.personalfinance.operation.repository.OperationRepository;
 import org.example.personalfinance.transfer.entity.TransferGroup;
@@ -10,7 +11,7 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /**
- * Автоматический поиск пар переводов между своими счетами.
+ * Автоматический поиск пар переводов между доступными пользователю счетами.
  * Критерии: |amount_A| = amount_B, разные счета, |date_A - date_B| <= 1.
  */
 @Service
@@ -20,11 +21,14 @@ public class TransferMatcher {
 
     private final OperationRepository operationRepository;
     private final TransferGroupRepository transferGroupRepository;
+    private final AccountOwnerRepository accountOwnerRepository;
 
     public TransferMatcher(OperationRepository operationRepository,
-                           TransferGroupRepository transferGroupRepository) {
+                           TransferGroupRepository transferGroupRepository,
+                           AccountOwnerRepository accountOwnerRepository) {
         this.operationRepository = operationRepository;
         this.transferGroupRepository = transferGroupRepository;
+        this.accountOwnerRepository = accountOwnerRepository;
     }
 
     /**
@@ -32,7 +36,7 @@ public class TransferMatcher {
      *
      * <p>Алгоритм (жадный):
      * <ol>
-     *   <li>Кандидаты — операции одного пользователя, ещё не привязанные к переводу.</li>
+     *   <li>Кандидаты — операции по доступным пользователю счетам, ещё не привязанные к переводу.</li>
      *   <li>Пара: списание (amount &lt; 0) и зачисление (amount &gt; 0) по <b>разным</b> счетам,
      *       с равными по модулю суммами и разницей дат не более 1 дня.</li>
      *   <li>Сначала сопоставляются пары с одинаковой датой, затем — с разницей в 1 день;
@@ -109,16 +113,23 @@ public class TransferMatcher {
      * Разрывает пару переводов: обе операции возвращаются в статус INCOME/EXPENSE,
      * transfer_group_id очищается.
      *
-     * <p>Операция ищется в пределах владельца {@code userId} — чужой перевод
-     * разорвать нельзя (изоляция данных, см. SPEC 4.1).
+     * <p>Разорвать пару может <b>только владелец всех счетов группы</b>. Если хотя бы
+     * один счёт пары недоступен пользователю, разрыв запрещён (изоляция данных,
+     * SPEC 4.7.1).
      *
-     * @throws IllegalArgumentException если операция не найдена или принадлежит другому пользователю
+     * @throws IllegalArgumentException если операция не найдена, не является переводом
+     *                                  или не все счета группы доступны пользователю
      */
     @Transactional
     public void breakTransfer(Long operationId, Long userId) {
         Operation operation = operationRepository.findById(operationId)
-                .filter(op -> op.getUserId().equals(userId))
                 .orElseThrow(() -> new IllegalArgumentException("Operation not found"));
+
+        if (operation.getAccount() == null
+                || !accountOwnerRepository.existsByAccountIdAndUserId(
+                        operation.getAccount().getId(), userId)) {
+            throw new IllegalArgumentException("Operation not found");
+        }
 
         if (!"TRANSFER".equals(operation.getType()) || operation.getTransferGroupId() == null) {
             return;
@@ -129,10 +140,19 @@ public class TransferMatcher {
 
     /**
      * Возвращает обе операции группы в обычный статус и удаляет саму группу перевода.
+     * Требует, чтобы пользователь владел <b>всеми</b> счетами группы (SPEC 4.7.1).
      */
     private void restoreGroup(Long userId, UUID transferGroupId) {
-        List<Operation> group = operationRepository
-                .findByUserIdAndTransferGroupId(userId, transferGroupId);
+        List<Operation> group = operationRepository.findByTransferGroupId(transferGroupId);
+
+        for (Operation op : group) {
+            if (op.getAccount() == null
+                    || !accountOwnerRepository.existsByAccountIdAndUserId(
+                            op.getAccount().getId(), userId)) {
+                throw new IllegalArgumentException(
+                        "Разорвать перевод может только владелец всех счетов группы");
+            }
+        }
 
         for (Operation op : group) {
             op.setType(op.getAmount().compareTo(BigDecimal.ZERO) > 0 ? "INCOME" : "EXPENSE");

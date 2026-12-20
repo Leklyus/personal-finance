@@ -1,0 +1,10 @@
+databaseChangeLog:
+  # Доступ к операции определяется владением её счётом (account_owners), а не operations.user_id.
+  # Импортёр операции выводится из import_batches.user_id.
+  - changeSet:
+      id: 020-drop-operations-user-id
+      author: developer
+      changes:
+        - dropColumn:
+            tableName: operations
+            columnName: user_id

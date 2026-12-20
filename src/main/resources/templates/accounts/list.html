@@ -12,6 +12,7 @@
 <main class="container">
     <h2>Мои счета</h2>
 
+    <p th:if="${message}" class="pos" th:text="${message}"></p>
     <p th:if="${error}" class="neg" th:text="${error}"></p>
 
     <form th:action="@{/accounts}" method="post" class="filter">
@@ -32,6 +33,7 @@
             <tr>
                 <th>Название</th>
                 <th>Тип</th>
+                <th>Владельцы</th>
                 <th class="num">Баланс</th>
                 <th></th>
             </tr>
@@ -40,6 +42,24 @@
             <tr th:each="account : ${accounts}">
                 <td th:text="${account.name}">Наличные</td>
                 <td th:text="${account.type}">CASH</td>
+                <td>
+                    <ul class="owners">
+                        <li th:each="owner : ${account.owners}">
+                            <span th:text="${owner.email}">user@example.com</span>
+                            <form th:action="@{/accounts/{id}/owners/{ownerId}/remove(id=${account.id},ownerId=${owner.userId})}"
+                                  method="post" class="inline"
+                                  th:if="${#lists.size(account.owners) > 1}"
+                                  onsubmit="return confirm('Снять владельца со счёта?');">
+                                <button type="submit" class="outline secondary">Снять</button>
+                            </form>
+                        </li>
+                    </ul>
+                    <form th:action="@{/accounts/{id}/owners(id=${account.id})}" method="post" class="inline"
+                          th:if="${#lists.size(account.owners) < 2}">
+                        <input type="email" name="email" placeholder="email второго владельца" required>
+                        <button type="submit" class="outline">Поделиться</button>
+                    </form>
+                </td>
                 <td class="num" th:text="${account.balance}">0.00</td>
                 <td>
                     <form th:action="@{/accounts/{id}/delete(id=${account.id})}" method="post"

@@ -71,7 +71,7 @@ public class ImportService {
     @Transactional(rollbackFor = Exception.class)
     public ImportResult importCsv(Long userId, Long accountId,
                                   String filename, String csvContent) {
-        Account account = accountRepository.findByIdAndUserId(accountId, userId)
+        Account account = accountRepository.findByIdAndOwner(accountId, userId)
                 .orElseThrow(() -> new IllegalArgumentException("Счёт не найден"));
 
         if (csvContent == null || csvContent.isBlank()) {
@@ -108,7 +108,6 @@ public class ImportService {
             // Добавляем только недостающие копии. Ничего не удаляем.
             for (CsvParser.CsvRow row : toAdd) {
                 Operation op = new Operation();
-                op.setUserId(userId);
                 op.setAccount(account);
                 op.setCategory(null);
                 op.setOperationDate(date);

@@ -1,0 +1,19 @@
+databaseChangeLog:
+  # Backfill: переносим существующего владельца каждого счёта (accounts.user_id) в account_owners
+  # ДО удаления колонки. Данные сохраняются: каждый существующий счёт получает владельца.
+  - changeSet:
+      id: 018-backfill-account-owners
+      author: developer
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO account_owners (account_id, user_id, created_at)
+              SELECT a.id, a.user_id, now()
+              FROM accounts a
+              WHERE NOT EXISTS (
+                SELECT 1 FROM account_owners ao
+                WHERE ao.account_id = a.id AND ao.user_id = a.user_id
+              );
+      rollback:
+        - sql:
+            sql: "DELETE FROM account_owners;"

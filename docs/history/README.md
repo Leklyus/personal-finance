@@ -20,9 +20,11 @@ append-only: новые записи добавляются сверху, ста
 
 > **Статус v2.0 (на 2026-12-20):** текст `docs/SPEC.md`, `docs/ARCHITECTURE.md` и
 > `AGENTS.md` приведён к требованиям совместного владения счётом. **Код, тесты и
-> миграции ещё не реализованы** — до их появления документы описывают целевое
-> поведение (см. `docs/PLAN-shared-account-ownership.md`). Definition of Done
-> (AGENTS §7.4) будет выполнено после реализации и зелёного `mvn verify`.
+> миграции реализованы** (миграции `017–020`, владение через `account_owners`,
+> шеринг, изоляция и переводы по владению счётом). `mvn test` и `mvn verify`
+> (юнит + `*IT` на Testcontainers + coverage-гейт JaCoCo) зелёные — Definition of
+> Done (AGENTS §7.4) выполнено. Полный контекст и решения — в
+> `docs/PLAN-shared-account-ownership.md`.
 
 ## Правила ведения
 

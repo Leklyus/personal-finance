@@ -52,7 +52,7 @@ class ImportServiceTest {
         importService = new ImportService(importBatchRepository, operationRepository,
                 accountRepository, transferMatcher, dayLock);
 
-        Mockito.when(accountRepository.findByIdAndUserId(accountId, userId))
+        Mockito.when(accountRepository.findByIdAndOwner(accountId, userId))
                 .thenReturn(Optional.of(new Account()));
         Mockito.when(importBatchRepository.save(Mockito.any(ImportBatch.class)))
                 .thenAnswer(inv -> inv.getArgument(0));

@@ -68,7 +68,7 @@ public class ImportController {
     @GetMapping("/history")
     public String history(Authentication auth, Model model) {
         Long userId = currentUserService.requireUserId(auth);
-        model.addAttribute("batches", importBatchRepository.findByUserIdOrderByImportedAtDesc(userId));
+        model.addAttribute("batches", importBatchRepository.findAccessibleByUserId(userId));
         return "import/history";
     }
 }

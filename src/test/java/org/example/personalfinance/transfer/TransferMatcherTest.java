@@ -1,6 +1,7 @@
 package org.example.personalfinance.transfer;
 
 import org.example.personalfinance.account.entity.Account;
+import org.example.personalfinance.account.repository.AccountOwnerRepository;
 import org.example.personalfinance.operation.entity.Operation;
 import org.example.personalfinance.operation.repository.OperationRepository;
 import org.example.personalfinance.transfer.entity.TransferGroup;
@@ -28,6 +29,7 @@ class TransferMatcherTest {
 
     private OperationRepository operationRepository;
     private TransferGroupRepository transferGroupRepository;
+    private AccountOwnerRepository accountOwnerRepository;
     private TransferMatcher matcher;
 
     private Account accountA;
@@ -37,7 +39,8 @@ class TransferMatcherTest {
     void setUp() {
         operationRepository = Mockito.mock(OperationRepository.class);
         transferGroupRepository = Mockito.mock(TransferGroupRepository.class);
-        matcher = new TransferMatcher(operationRepository, transferGroupRepository);
+        accountOwnerRepository = Mockito.mock(AccountOwnerRepository.class);
+        matcher = new TransferMatcher(operationRepository, transferGroupRepository, accountOwnerRepository);
 
         accountA = account(10L, "Кошелёк");
         accountB = account(20L, "Карта");
@@ -101,7 +104,6 @@ class TransferMatcherTest {
     private static Account account(Long id, String name) {
         Account a = new Account();
         a.setId(id);
-        a.setUserId(1L);
         a.setName(name);
         return a;
     }
@@ -110,7 +112,6 @@ class TransferMatcherTest {
                                        LocalDate date, Account account, String type) {
         Operation op = new Operation();
         op.setId(id);
-        op.setUserId(1L);
         op.setAccount(account);
         op.setAmount(BigDecimal.valueOf(amount));
         op.setDescription(description);

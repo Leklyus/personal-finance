@@ -1,7 +1,7 @@
 package org.example.personalfinance.importcsv;
 
 import org.example.personalfinance.account.entity.Account;
-import org.example.personalfinance.account.repository.AccountRepository;
+import org.example.personalfinance.account.service.AccountService;
 import org.example.personalfinance.importcsv.service.ImportService;
 import org.example.personalfinance.operation.entity.Operation;
 import org.example.personalfinance.operation.repository.OperationRepository;
@@ -55,7 +55,7 @@ class ImportTransferIT {
     @Autowired
     UserRepository userRepository;
     @Autowired
-    AccountRepository accountRepository;
+    AccountService accountService;
     @Autowired
     OperationRepository operationRepository;
     @Autowired
@@ -64,8 +64,8 @@ class ImportTransferIT {
     @Test
     void transferFromTwoFilesSurvivesReimportOfOneAccount() {
         User user = userRepository.save(user("transfer-" + UUID.randomUUID() + "@example.com"));
-        Account wallet = accountRepository.save(account(user.getId(), "Кошелёк"));
-        Account card = accountRepository.save(account(user.getId(), "Карта"));
+        Account wallet = accountService.create(user.getId(), "Кошелёк", "CASH");
+        Account card = accountService.create(user.getId(), "Карта", "BANK");
 
         // Файл 1 — списание с кошелька; файл 2 — зачисление на карту (одна и та же сумма/дата).
         String fileWallet = "date;amount;description\n2026-06-01;-5000.00;Перевод на карту\n";
@@ -101,7 +101,7 @@ class ImportTransferIT {
     @Test
     void twoIdenticalPurchasesInOneDayAreBothKeptAndReimportIsIdempotent() {
         User user = userRepository.save(user("coffee-" + UUID.randomUUID() + "@example.com"));
-        Account account = accountRepository.save(account(user.getId(), "Кошелёк"));
+        Account account = accountService.create(user.getId(), "Кошелёк", "CASH");
 
         // Пример с кофе: две одинаковые покупки в один день — обе должны сохраниться.
         String csv = "date;amount;description\n"
@@ -124,18 +124,35 @@ class ImportTransferIT {
         assertThat(operationRepository.findByUserIdOrderByOperationDateDesc(user.getId())).hasSize(2);
     }
 
+    @Test
+    void transferBetweenSharedAndPersonalAccountIsMatched() {
+        String suffix = UUID.randomUUID().toString();
+        User userA = userRepository.save(user("xfer-a-" + suffix + "@example.com"));
+        User userB = userRepository.save(user("xfer-b-" + suffix + "@example.com"));
+
+        // Общий счёт (A делится с B) и личный счёт B.
+        Account shared = accountService.create(userA.getId(), "Общий", "CASH");
+        accountService.share(shared.getId(), userA.getId(), userB.getEmail());
+        Account personalB = accountService.create(userB.getId(), "Личный B", "BANK");
+
+        // A импортирует списание с общего счёта, B — зачисление на личный.
+        importService.importCsv(userA.getId(), shared.getId(), "shared.csv",
+                "date;amount;description\n2026-06-01;-7000.00;Перевод себе\n");
+        importService.importCsv(userB.getId(), personalB.getId(), "personal.csv",
+                "date;amount;description\n2026-06-01;7000.00;Перевод от A\n");
+
+        // B видит обе половины (общий счёт + свой личный) → перевод найден.
+        List<Operation> forB = operationRepository.findByUserIdOrderByOperationDateDesc(userB.getId());
+        assertThat(forB).hasSize(2);
+        assertThat(forB).allSatisfy(op -> assertThat(op.getType()).isEqualTo("TRANSFER"));
+        assertThat(forB.get(0).getTransferGroupId())
+                .isEqualTo(forB.get(1).getTransferGroupId());
+    }
+
     private static User user(String email) {
         User u = new User();
         u.setEmail(email);
         u.setPasswordHash("{noop}password");
         return u;
-    }
-
-    private static Account account(Long userId, String name) {
-        Account a = new Account();
-        a.setUserId(userId);
-        a.setName(name);
-        a.setType("CASH");
-        return a;
     }
 }

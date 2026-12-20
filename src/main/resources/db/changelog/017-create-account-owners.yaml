@@ -1,0 +1,39 @@
+databaseChangeLog:
+  # Совместное владение счётом: account_owners — единственный источник правды о владении.
+  # У счёта может быть несколько владельцев; доступ к операции определяется владением её счётом.
+  - changeSet:
+      id: 017-create-account-owners
+      author: developer
+      changes:
+        - createTable:
+            tableName: account_owners
+            columns:
+              - column:
+                  name: account_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_account_owners_account
+                    references: accounts(id)
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_account_owners_user
+                    references: users(id)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: account_owners
+            columnNames: "account_id, user_id"
+            constraintName: pk_account_owners
+        - createIndex:
+            tableName: account_owners
+            indexName: idx_account_owners_user
+            columns:
+              - column:
+                  name: user_id

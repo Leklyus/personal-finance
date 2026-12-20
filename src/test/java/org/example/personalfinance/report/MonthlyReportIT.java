@@ -1,7 +1,7 @@
 package org.example.personalfinance.report;
 
 import org.example.personalfinance.account.entity.Account;
-import org.example.personalfinance.account.repository.AccountRepository;
+import org.example.personalfinance.account.service.AccountService;
 import org.example.personalfinance.category.entity.Category;
 import org.example.personalfinance.category.repository.CategoryRepository;
 import org.example.personalfinance.importcsv.service.ImportService;
@@ -64,7 +64,7 @@ class MonthlyReportIT {
     @Autowired
     UserRepository userRepository;
     @Autowired
-    AccountRepository accountRepository;
+    AccountService accountService;
     @Autowired
     CategoryRepository categoryRepository;
     @Autowired
@@ -79,8 +79,8 @@ class MonthlyReportIT {
     @Test
     void transfersAreExcludedFromMonthlyReport() {
         User user = userRepository.save(user("report-transfer-" + UUID.randomUUID() + "@example.com"));
-        Account wallet = accountRepository.save(account(user.getId(), "Кошелёк"));
-        Account card = accountRepository.save(account(user.getId(), "Карта"));
+        Account wallet = accountService.create(user.getId(), "Кошелёк", "CASH");
+        Account card = accountService.create(user.getId(), "Карта", "BANK");
 
         // Перевод между своими счетами: списание с кошелька и зачисление на карту.
         importService.importCsv(user.getId(), wallet.getId(), "wallet.csv",
@@ -105,7 +105,7 @@ class MonthlyReportIT {
     @Test
     void categoryAssignedToSingleOperationAppearsInBreakdown() {
         User user = userRepository.save(user("report-category-" + UUID.randomUUID() + "@example.com"));
-        Account account = accountRepository.save(account(user.getId(), "Кошелёк"));
+        Account account = accountService.create(user.getId(), "Кошелёк", "CASH");
 
         // В одном файле разнородные операции: зарплата (доход) и кофе (расход).
         // При импорте категория не задаётся — обе операции без категории.
@@ -152,13 +152,5 @@ class MonthlyReportIT {
         u.setEmail(email);
         u.setPasswordHash("{noop}password");
         return u;
-    }
-
-    private static Account account(Long userId, String name) {
-        Account a = new Account();
-        a.setUserId(userId);
-        a.setName(name);
-        a.setType("CASH");
-        return a;
     }
 }

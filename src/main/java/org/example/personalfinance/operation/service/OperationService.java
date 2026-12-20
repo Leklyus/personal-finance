@@ -1,5 +1,6 @@
 package org.example.personalfinance.operation.service;
 
+import org.example.personalfinance.account.repository.AccountOwnerRepository;
 import org.example.personalfinance.category.entity.Category;
 import org.example.personalfinance.category.repository.CategoryRepository;
 import org.example.personalfinance.operation.entity.Operation;
@@ -14,11 +15,14 @@ public class OperationService {
 
     private final OperationRepository operationRepository;
     private final CategoryRepository categoryRepository;
+    private final AccountOwnerRepository accountOwnerRepository;
 
     public OperationService(OperationRepository operationRepository,
-                            CategoryRepository categoryRepository) {
+                            CategoryRepository categoryRepository,
+                            AccountOwnerRepository accountOwnerRepository) {
         this.operationRepository = operationRepository;
         this.categoryRepository = categoryRepository;
+        this.accountOwnerRepository = accountOwnerRepository;
     }
 
     @Transactional(readOnly = true)
@@ -38,15 +42,16 @@ public class OperationService {
                 userId, java.time.LocalDate.parse(from), java.time.LocalDate.parse(to));
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public Optional<Operation> findByIdAndUser(Long id, Long userId) {
         return operationRepository.findById(id)
-                .filter(op -> op.getUserId().equals(userId));
+                .filter(op -> ownsAccount(op, userId));
     }
 
     /**
      * Ручная разметка операции после импорта: назначает/меняет категорию и описание.
      * Изменять сумму, дату или счёт запрещено (данные должны соответствовать выписке).
+     * Доступно любому владельцу счёта операции (SPEC 4.5).
      *
      * @param categoryId новая категория (владение проверяется); {@code null} — очистить категорию
      */
@@ -54,7 +59,7 @@ public class OperationService {
     public Operation updateCategoryAndDescription(Long id, Long userId,
                                                      Long categoryId, String description) {
         Operation operation = operationRepository.findById(id)
-                .filter(op -> op.getUserId().equals(userId))
+                .filter(op -> ownsAccount(op, userId))
                 .orElseThrow(() -> new IllegalArgumentException("Operation not found"));
         if (categoryId != null) {
             Category category = categoryRepository.findByIdAndUserId(categoryId, userId)
@@ -67,5 +72,11 @@ public class OperationService {
             operation.setDescription(description);
         }
         return operationRepository.save(operation);
+    }
+
+    private boolean ownsAccount(Operation operation, Long userId) {
+        return operation.getAccount() != null
+                && accountOwnerRepository.existsByAccountIdAndUserId(
+                        operation.getAccount().getId(), userId);
     }
 }

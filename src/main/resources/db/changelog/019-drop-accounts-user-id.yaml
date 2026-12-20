@@ -1,0 +1,13 @@
+databaseChangeLog:
+  # После backfill в account_owners единственный владелец счёта больше не нужен в accounts.
+  # Снимаем UNIQUE (user_id, name) и удаляем accounts.user_id.
+  - changeSet:
+      id: 019-drop-accounts-user-id
+      author: developer
+      changes:
+        - dropUniqueConstraint:
+            tableName: accounts
+            constraintName: uq_accounts_user_name
+        - dropColumn:
+            tableName: accounts
+            columnName: user_id

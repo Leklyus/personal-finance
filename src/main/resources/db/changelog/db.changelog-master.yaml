@@ -21,3 +21,11 @@ databaseChangeLog:
       file: db/changelog/015-seed-update-password.yaml
   - include:
       file: db/changelog/016-rename-import-batches-touched-days.yaml
+  - include:
+      file: db/changelog/017-create-account-owners.yaml
+  - include:
+      file: db/changelog/018-backfill-account-owners.yaml
+  - include:
+      file: db/changelog/019-drop-accounts-user-id.yaml
+  - include:
+      file: db/changelog/020-drop-operations-user-id.yaml

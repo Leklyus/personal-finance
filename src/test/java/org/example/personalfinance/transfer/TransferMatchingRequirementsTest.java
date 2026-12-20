@@ -1,6 +1,7 @@
 package org.example.personalfinance.transfer;
 
 import org.example.personalfinance.account.entity.Account;
+import org.example.personalfinance.account.repository.AccountOwnerRepository;
 import org.example.personalfinance.category.entity.Category;
 import org.example.personalfinance.operation.entity.Operation;
 import org.example.personalfinance.operation.repository.OperationRepository;
@@ -19,9 +20,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Проверяет требования раздела 4.7 «Переводы между своими счетами»:
+ * Проверяет требования раздела 4.7 «Переводы между доступными счетами»:
  * автоматический поиск пар, пометка type=TRANSFER + transfer_group_id,
- * обнуление категории, разрыв пары.
+ * обнуление категории, разрыв пары (только владельцем всех счетов группы).
  *
  * <p>Существующий {@code TransferMatcherTest} не затрагивается — это отдельный класс.
  */
@@ -29,6 +30,7 @@ class TransferMatchingRequirementsTest {
 
     private OperationRepository operationRepository;
     private TransferGroupRepository transferGroupRepository;
+    private AccountOwnerRepository accountOwnerRepository;
     private TransferMatcher matcher;
 
     private final Long userId = 1L;
@@ -39,10 +41,17 @@ class TransferMatchingRequirementsTest {
     void setUp() {
         operationRepository = Mockito.mock(OperationRepository.class);
         transferGroupRepository = Mockito.mock(TransferGroupRepository.class);
-        matcher = new TransferMatcher(operationRepository, transferGroupRepository);
+        accountOwnerRepository = Mockito.mock(AccountOwnerRepository.class);
+        matcher = new TransferMatcher(operationRepository, transferGroupRepository, accountOwnerRepository);
 
-        accountA = account(10L, userId, "Кошелёк");
-        accountB = account(20L, userId, "Карта");
+        accountA = account(10L, "Кошелёк");
+        accountB = account(20L, "Карта");
+
+        // По умолчанию текущий пользователь владеет обоими счетами.
+        Mockito.when(accountOwnerRepository.existsByAccountIdAndUserId(Mockito.eq(accountA.getId()), Mockito.eq(userId)))
+                .thenReturn(true);
+        Mockito.when(accountOwnerRepository.existsByAccountIdAndUserId(Mockito.eq(accountB.getId()), Mockito.eq(userId)))
+                .thenReturn(true);
 
         // save(group) имитирует @PrePersist: проставляет UUID и возвращает объект
         Mockito.when(transferGroupRepository.save(Mockito.any(TransferGroup.class)))
@@ -217,7 +226,7 @@ class TransferMatchingRequirementsTest {
         credit.setTransferGroupId(groupId);
 
         Mockito.when(operationRepository.findById(1L)).thenReturn(java.util.Optional.of(debit));
-        Mockito.when(operationRepository.findByUserIdAndTransferGroupId(userId, groupId))
+        Mockito.when(operationRepository.findByTransferGroupId(groupId))
                 .thenReturn(List.of(debit, credit));
 
         matcher.breakTransfer(1L, userId);
@@ -237,22 +246,51 @@ class TransferMatchingRequirementsTest {
 
         assertThat(expense.getType()).isEqualTo("EXPENSE");
         Mockito.verify(operationRepository, Mockito.never())
-                .findByUserIdAndTransferGroupId(Mockito.anyLong(), Mockito.any());
+                .findByTransferGroupId(Mockito.any());
     }
 
     @Test
-    void breakTransferRejectsOperationOfAnotherUser() {
-        // Операция принадлежит другому пользователю (userId = 1L), запрос идёт от userId = 2L.
+    void breakTransferRejectsOperationOnAccountNotOwnedByUser() {
+        // Операция на счёте, которым пользователь 2 не владеет.
         Operation debit = operation(1L, -5000, "Чужой перевод", LocalDate.of(2026, 6, 1), accountA, "TRANSFER");
         debit.setTransferGroupId(UUID.randomUUID());
         Mockito.when(operationRepository.findById(1L)).thenReturn(java.util.Optional.of(debit));
+        Mockito.when(accountOwnerRepository.existsByAccountIdAndUserId(accountA.getId(), 2L))
+                .thenReturn(false);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> matcher.breakTransfer(1L, 2L))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(debit.getType()).isEqualTo("TRANSFER");
         Mockito.verify(operationRepository, Mockito.never())
-                .findByUserIdAndTransferGroupId(Mockito.anyLong(), Mockito.any());
+                .findByTransferGroupId(Mockito.any());
+    }
+
+    @Test
+    void breakTransferRejectedWhenNotAllGroupAccountsAccessible() {
+        // Одна половина на счёте A (доступен), вторая — на счёте C (недоступен пользователю).
+        Account accountC = account(30L, "Чужой счёт");
+        UUID groupId = UUID.randomUUID();
+        Operation debit = operation(1L, -5000, "Списание", LocalDate.of(2026, 6, 1), accountA, "TRANSFER");
+        debit.setTransferGroupId(groupId);
+        Operation credit = operation(2L, 5000, "Зачисление", LocalDate.of(2026, 6, 1), accountC, "TRANSFER");
+        credit.setTransferGroupId(groupId);
+
+        Mockito.when(operationRepository.findById(1L)).thenReturn(java.util.Optional.of(debit));
+        Mockito.when(operationRepository.findByTransferGroupId(groupId))
+                .thenReturn(List.of(debit, credit));
+        Mockito.when(accountOwnerRepository.existsByAccountIdAndUserId(accountC.getId(), userId))
+                .thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> matcher.breakTransfer(1L, userId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("владелец всех счетов группы");
+
+        // Ничего не изменилось.
+        assertThat(debit.getType()).isEqualTo("TRANSFER");
+        assertThat(credit.getType()).isEqualTo("TRANSFER");
+        assertThat(debit.getTransferGroupId()).isEqualTo(groupId);
+        Mockito.verify(operationRepository, Mockito.never()).save(Mockito.any());
     }
 
     // ---------- 4.6.2 п.7 / 4.7.2: повторный импорт не ломает перевод ----------
@@ -263,6 +301,7 @@ class TransferMatchingRequirementsTest {
         // повторный поиск переводов читает актуальное состояние «БД».
         OperationRepository ops = Mockito.mock(OperationRepository.class);
         TransferGroupRepository groups = Mockito.mock(TransferGroupRepository.class);
+        AccountOwnerRepository owners = Mockito.mock(AccountOwnerRepository.class);
         org.example.personalfinance.account.repository.AccountRepository accounts =
                 Mockito.mock(org.example.personalfinance.account.repository.AccountRepository.class);
         org.example.personalfinance.importcsv.repository.ImportBatchRepository batches =
@@ -271,9 +310,9 @@ class TransferMatchingRequirementsTest {
         List<Operation> db = new ArrayList<>();
         long[] nextId = {1L};
 
-        Mockito.when(accounts.findByIdAndUserId(accountA.getId(), userId))
+        Mockito.when(accounts.findByIdAndOwner(accountA.getId(), userId))
                 .thenReturn(java.util.Optional.of(accountA));
-        Mockito.when(accounts.findByIdAndUserId(accountB.getId(), userId))
+        Mockito.when(accounts.findByIdAndOwner(accountB.getId(), userId))
                 .thenReturn(java.util.Optional.of(accountB));
 
         // Слияние дня читает операции дня по счёту из «БД».
@@ -308,7 +347,7 @@ class TransferMatchingRequirementsTest {
         });
         Mockito.when(batches.save(Mockito.any())).thenAnswer(inv -> inv.getArgument(0));
 
-        TransferMatcher realMatcher = new TransferMatcher(ops, groups);
+        TransferMatcher realMatcher = new TransferMatcher(ops, groups, owners);
         org.example.personalfinance.importcsv.service.ImportService importService =
                 new org.example.personalfinance.importcsv.service.ImportService(
                         batches, ops, accounts, realMatcher,
@@ -341,10 +380,9 @@ class TransferMatchingRequirementsTest {
 
     // ---------- helpers ----------
 
-    private static Account account(Long id, Long userId, String name) {
+    private static Account account(Long id, String name) {
         Account a = new Account();
         a.setId(id);
-        a.setUserId(userId);
         a.setName(name);
         return a;
     }
@@ -353,7 +391,6 @@ class TransferMatchingRequirementsTest {
                                        LocalDate date, Account account, String type) {
         Operation op = new Operation();
         op.setId(id);
-        op.setUserId(1L);
         op.setAccount(account);
         op.setAmount(BigDecimal.valueOf(amount));
         op.setDescription(description);

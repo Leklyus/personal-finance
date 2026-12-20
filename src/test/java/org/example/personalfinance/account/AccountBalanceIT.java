@@ -1,8 +1,7 @@
 package org.example.personalfinance.account;
 
-import org.example.personalfinance.account.repository.AccountBalanceView;
-import org.example.personalfinance.account.repository.AccountRepository;
 import org.example.personalfinance.account.entity.Account;
+import org.example.personalfinance.account.repository.AccountBalanceView;
 import org.example.personalfinance.account.service.AccountService;
 import org.example.personalfinance.importcsv.service.ImportService;
 import org.example.personalfinance.user.entity.User;
@@ -56,8 +55,6 @@ class AccountBalanceIT {
     @Autowired
     UserRepository userRepository;
     @Autowired
-    AccountRepository accountRepository;
-    @Autowired
     AccountService accountService;
     @Autowired
     ImportService importService;
@@ -65,7 +62,7 @@ class AccountBalanceIT {
     @Test
     void balanceIsZeroWithoutOperationsAndSumOfAmountsAfterImport() {
         User user = userRepository.save(user("balance-" + UUID.randomUUID() + "@example.com"));
-        Account account = accountRepository.save(account(user.getId(), "Кошелёк"));
+        Account account = accountService.create(user.getId(), "Кошелёк", "CASH");
 
         // Счёт без операций — остаток 0.
         List<AccountBalanceView> before = accountService.findWithBalanceByUserId(user.getId());
@@ -89,8 +86,8 @@ class AccountBalanceIT {
     void balanceIsScopedToCurrentUser() {
         User userA = userRepository.save(user("bal-a-" + UUID.randomUUID() + "@example.com"));
         User userB = userRepository.save(user("bal-b-" + UUID.randomUUID() + "@example.com"));
-        Account accountA = accountRepository.save(account(userA.getId(), "A"));
-        Account accountB = accountRepository.save(account(userB.getId(), "B"));
+        Account accountA = accountService.create(userA.getId(), "A", "CASH");
+        Account accountB = accountService.create(userB.getId(), "B", "CASH");
 
         importService.importCsv(userA.getId(), accountA.getId(), "a.csv",
                 "date;amount;description\n2026-06-01;500.00;Доход A\n");
@@ -107,13 +104,5 @@ class AccountBalanceIT {
         u.setEmail(email);
         u.setPasswordHash("{noop}password");
         return u;
-    }
-
-    private static Account account(Long userId, String name) {
-        Account a = new Account();
-        a.setUserId(userId);
-        a.setName(name);
-        a.setType("CASH");
-        return a;
     }
 }

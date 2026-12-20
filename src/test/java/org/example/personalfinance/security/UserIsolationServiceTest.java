@@ -1,6 +1,7 @@
 package org.example.personalfinance.security;
 
 import org.example.personalfinance.account.entity.Account;
+import org.example.personalfinance.account.repository.AccountOwnerRepository;
 import org.example.personalfinance.account.repository.AccountRepository;
 import org.example.personalfinance.account.service.AccountService;
 import org.example.personalfinance.budget.entity.Budget;
@@ -10,6 +11,7 @@ import org.example.personalfinance.category.repository.CategoryRepository;
 import org.example.personalfinance.operation.entity.Operation;
 import org.example.personalfinance.operation.repository.OperationRepository;
 import org.example.personalfinance.operation.service.OperationService;
+import org.example.personalfinance.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -21,43 +23,57 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Изоляция данных по {@code user_id} на уровне сервисов (SPEC 4.1) — без Docker.
+ * Изоляция данных по владению счётом (SPEC 4.1) на уровне сервисов — без Docker.
  *
- * <p>Проверяет, что сервисные методы фильтруют данные по текущему пользователю:
- * чужие сущности недоступны, а запросы уходят в репозиторий с переданным {@code userId}.
- * Полноценная проверка на реальной БД — в {@code UserIsolationIT} (Testcontainers).
+ * <p>Проверяет, что сервисные методы проверяют владение счётом через
+ * {@code account_owners}: чужие сущности недоступны, а запросы уходят в репозиторий
+ * с переданным {@code userId}. Полноценная проверка на реальной БД — в
+ * {@code UserIsolationIT} (Testcontainers).
  */
 class UserIsolationServiceTest {
 
     private static final Long USER_A = 1L;
     private static final Long USER_B = 2L;
 
+    private static Account accountOf(Long accountId) {
+        Account account = new Account();
+        account.setId(accountId);
+        return account;
+    }
+
     // ---------- OperationService ----------
 
     @Test
-    void operationServiceDoesNotReturnOtherUsersOperationById() {
+    void operationServiceDoesNotReturnOperationOnAccountNotOwnedByUser() {
         OperationRepository operationRepository = Mockito.mock(OperationRepository.class);
-        OperationService service = new OperationService(operationRepository, Mockito.mock(CategoryRepository.class));
+        AccountOwnerRepository owners = Mockito.mock(AccountOwnerRepository.class);
+        OperationService service = new OperationService(operationRepository,
+                Mockito.mock(CategoryRepository.class), owners);
 
-        // Операция принадлежит B, а запрашивает её A.
-        Operation ofB = new Operation();
-        ofB.setId(100L);
-        ofB.setUserId(USER_B);
-        Mockito.when(operationRepository.findById(100L)).thenReturn(Optional.of(ofB));
+        // Операция на счёте 50; пользователь A не владеет им, пользователь B — владеет.
+        Operation op = new Operation();
+        op.setId(100L);
+        op.setAccount(accountOf(50L));
+        Mockito.when(operationRepository.findById(100L)).thenReturn(Optional.of(op));
+        Mockito.when(owners.existsByAccountIdAndUserId(50L, USER_A)).thenReturn(false);
+        Mockito.when(owners.existsByAccountIdAndUserId(50L, USER_B)).thenReturn(true);
 
         assertThat(service.findByIdAndUser(100L, USER_A)).isEmpty();
         assertThat(service.findByIdAndUser(100L, USER_B)).isPresent();
     }
 
     @Test
-    void operationServiceRejectsEditingOtherUsersOperation() {
+    void operationServiceRejectsEditingOperationOnAccountNotOwnedByUser() {
         OperationRepository operationRepository = Mockito.mock(OperationRepository.class);
-        OperationService service = new OperationService(operationRepository, Mockito.mock(CategoryRepository.class));
+        AccountOwnerRepository owners = Mockito.mock(AccountOwnerRepository.class);
+        OperationService service = new OperationService(operationRepository,
+                Mockito.mock(CategoryRepository.class), owners);
 
-        Operation ofB = new Operation();
-        ofB.setId(100L);
-        ofB.setUserId(USER_B);
-        Mockito.when(operationRepository.findById(100L)).thenReturn(Optional.of(ofB));
+        Operation op = new Operation();
+        op.setId(100L);
+        op.setAccount(accountOf(50L));
+        Mockito.when(operationRepository.findById(100L)).thenReturn(Optional.of(op));
+        Mockito.when(owners.existsByAccountIdAndUserId(50L, USER_A)).thenReturn(false);
 
         assertThatThrownBy(() -> service.updateCategoryAndDescription(100L, USER_A, null, "hack"))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -68,7 +84,8 @@ class UserIsolationServiceTest {
     @Test
     void operationListQueryIsScopedToCurrentUser() {
         OperationRepository operationRepository = Mockito.mock(OperationRepository.class);
-        OperationService service = new OperationService(operationRepository, Mockito.mock(CategoryRepository.class));
+        OperationService service = new OperationService(operationRepository,
+                Mockito.mock(CategoryRepository.class), Mockito.mock(AccountOwnerRepository.class));
         Mockito.when(operationRepository.findByUserIdOrderByOperationDateDesc(USER_A)).thenReturn(List.of());
 
         service.findByUserIdAndAccount(USER_A, null);
@@ -80,18 +97,33 @@ class UserIsolationServiceTest {
     // ---------- AccountService ----------
 
     @Test
-    void accountServiceDoesNotReturnOtherUsersAccount() {
+    void accountServiceDoesNotReturnAccountNotOwnedByUser() {
         AccountRepository accountRepository = Mockito.mock(AccountRepository.class);
-        AccountService service = new AccountService(accountRepository);
+        AccountOwnerRepository owners = Mockito.mock(AccountOwnerRepository.class);
+        AccountService service = new AccountService(accountRepository, owners,
+                Mockito.mock(UserRepository.class));
 
-        Account ofB = new Account();
-        ofB.setId(50L);
-        ofB.setUserId(USER_B);
-        Mockito.when(accountRepository.findByIdAndUserId(50L, USER_B)).thenReturn(Optional.of(ofB));
-        Mockito.when(accountRepository.findByIdAndUserId(50L, USER_A)).thenReturn(Optional.empty());
+        Account account = accountOf(50L);
+        Mockito.when(accountRepository.findByIdAndOwner(50L, USER_B)).thenReturn(Optional.of(account));
+        Mockito.when(accountRepository.findByIdAndOwner(50L, USER_A)).thenReturn(Optional.empty());
 
         assertThat(service.findByIdAndUser(50L, USER_A)).isEmpty();
         assertThat(service.findByIdAndUser(50L, USER_B)).isPresent();
+    }
+
+    @Test
+    void accountServiceRejectsSharingByNonOwner() {
+        AccountRepository accountRepository = Mockito.mock(AccountRepository.class);
+        AccountOwnerRepository owners = Mockito.mock(AccountOwnerRepository.class);
+        UserRepository users = Mockito.mock(UserRepository.class);
+        AccountService service = new AccountService(accountRepository, owners, users);
+
+        Mockito.when(owners.existsByAccountIdAndUserId(50L, USER_A)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.share(50L, USER_A, "b@example.com"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("не найден");
+        Mockito.verify(owners, Mockito.never()).save(Mockito.any());
     }
 
     // ---------- BudgetService ----------

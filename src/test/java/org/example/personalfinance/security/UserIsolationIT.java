@@ -1,7 +1,6 @@
 package org.example.personalfinance.security;
 
 import org.example.personalfinance.account.entity.Account;
-import org.example.personalfinance.account.repository.AccountRepository;
 import org.example.personalfinance.account.service.AccountService;
 import org.example.personalfinance.importcsv.service.ImportService;
 import org.example.personalfinance.operation.entity.Operation;
@@ -27,11 +26,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Интеграционный тест изоляции данных по {@code user_id} (SPEC 4.1):
- * пользователь A не видит и не изменяет данные пользователя B.
+ * Интеграционный тест изоляции данных по владению счётом (SPEC 4.1):
+ * пользователь A не видит и не изменяет данные недоступных ему счетов.
  *
  * <p>Поднимает реальный PostgreSQL через Testcontainers и проверяет изоляцию
- * на уровне сервисов/репозиториев (все запросы фильтруются по текущему пользователю).
+ * на уровне сервисов/репозиториев (запросы фильтруются по владению счётом).
  * Без доступного Docker тест пропускается.
  */
 @SpringBootTest
@@ -61,13 +60,11 @@ class UserIsolationIT {
     @Autowired
     UserRepository userRepository;
     @Autowired
-    AccountRepository accountRepository;
-    @Autowired
-    OperationRepository operationRepository;
-    @Autowired
     ImportService importService;
     @Autowired
     OperationService operationService;
+    @Autowired
+    OperationRepository operationRepository;
     @Autowired
     AccountService accountService;
 
@@ -77,8 +74,8 @@ class UserIsolationIT {
         User userA = userRepository.save(user("a-" + suffix + "@example.com"));
         User userB = userRepository.save(user("b-" + suffix + "@example.com"));
 
-        Account accountA = accountRepository.save(account(userA.getId(), "Кошелёк A"));
-        Account accountB = accountRepository.save(account(userB.getId(), "Кошелёк B"));
+        Account accountA = accountService.create(userA.getId(), "Кошелёк A", "CASH");
+        Account accountB = accountService.create(userB.getId(), "Кошелёк B", "CASH");
 
         // Каждый пользователь импортирует выписку в свой счёт.
         importService.importCsv(userA.getId(), accountA.getId(), "a.csv",
@@ -86,16 +83,16 @@ class UserIsolationIT {
         importService.importCsv(userB.getId(), accountB.getId(), "b.csv",
                 "date;amount;description\n2026-06-01;-900.00;Секрет B\n");
 
-        // A видит только свои операции.
+        // A видит только операции доступных ему счетов.
         List<Operation> operationsOfA = operationService.findByUserIdAndAccount(userA.getId(), null);
         assertThat(operationsOfA).isNotEmpty();
         assertThat(operationsOfA).allSatisfy(op ->
-                assertThat(op.getUserId()).isEqualTo(userA.getId()));
+                assertThat(op.getAccount().getId()).isEqualTo(accountA.getId()));
         assertThat(operationsOfA).extracting(Operation::getDescription)
                 .contains("Кофе")
                 .doesNotContain("Секрет B");
 
-        // Через репозиторий по user_id данные другого пользователя недоступны.
+        // Через репозиторий данные недоступного счёта не читаются (фильтр по владению).
         List<Operation> rawOfA =
                 operationRepository.findByUserIdAndAccountIdOrderByOperationDateDesc(userA.getId(), accountB.getId());
         assertThat(rawOfA).isEmpty();
@@ -113,13 +110,5 @@ class UserIsolationIT {
         u.setEmail(email);
         u.setPasswordHash("{noop}password");
         return u;
-    }
-
-    private static Account account(Long userId, String name) {
-        Account a = new Account();
-        a.setUserId(userId);
-        a.setName(name);
-        a.setType("CASH");
-        return a;
     }
 }
