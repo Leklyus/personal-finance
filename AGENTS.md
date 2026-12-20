@@ -131,7 +131,7 @@ src/main/resources/
 
 ### 6.1. Java
 
-- **Java 25:** использовать records для DTO, pattern matching, switch expressions.
+- **Java 21:** использовать records для DTO, pattern matching, switch expressions.
 - **Именование:**
   - Классы: `PascalCase` (`AccountService`, `TransferMatcher`).
   - Методы/поля: `camelCase` (`findMatchingTransfers`, `importBatchId`).

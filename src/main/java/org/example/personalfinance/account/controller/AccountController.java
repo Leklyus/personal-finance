@@ -1,6 +1,6 @@
 package org.example.personalfinance.account.controller;
 
-import org.example.personalfinance.account.entity.Account;
+import org.example.personalfinance.account.repository.AccountBalanceView;
 import org.example.personalfinance.account.service.AccountService;
 import org.example.personalfinance.security.CurrentUserService;
 import org.springframework.security.core.Authentication;
@@ -26,7 +26,7 @@ public class AccountController {
     @GetMapping
     public String list(Authentication auth, Model model) {
         Long userId = currentUserService.requireUserId(auth);
-        List<Account> accounts = accountService.findByUserId(userId);
+        List<AccountBalanceView> accounts = accountService.findWithBalanceByUserId(userId);
         model.addAttribute("accounts", accounts);
         return "accounts/list";
     }

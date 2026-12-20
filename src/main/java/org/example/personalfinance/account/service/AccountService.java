@@ -1,6 +1,7 @@
 package org.example.personalfinance.account.service;
 
 import org.example.personalfinance.account.entity.Account;
+import org.example.personalfinance.account.repository.AccountBalanceView;
 import org.example.personalfinance.account.repository.AccountRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,16 @@ public class AccountService {
     @Transactional(readOnly = true)
     public List<Account> findByUserId(Long userId) {
         return accountRepository.findByUserIdOrderByCreatedAtDesc(userId);
+    }
+
+    /**
+     * Счета пользователя с остатком, вычисленным по операциям (SPEC 4.3).
+     * Используется для отображения списка счетов, где остаток не хранится в БД,
+     * а считается как сумма операций счёта.
+     */
+    @Transactional(readOnly = true)
+    public List<AccountBalanceView> findWithBalanceByUserId(Long userId) {
+        return accountRepository.findWithBalanceByUserId(userId);
     }
 
     @Transactional(readOnly = true)

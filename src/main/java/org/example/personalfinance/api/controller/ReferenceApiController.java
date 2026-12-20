@@ -38,7 +38,7 @@ public class ReferenceApiController {
     @GetMapping("/accounts")
     public List<AccountDto> accounts(Authentication auth) {
         Long userId = currentUserService.requireUserId(auth);
-        return accountService.findByUserId(userId).stream()
+        return accountService.findWithBalanceByUserId(userId).stream()
                 .map(a -> new AccountDto(a.getId(), a.getName(), a.getType(),
                         a.getBalance(), a.getCreatedAt()))
                 .toList();
