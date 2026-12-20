@@ -4,15 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Бюджеты</title>
+    <link rel="stylesheet" th:href="@{/css/pico.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body>
 <header th:replace="~{fragments/header :: header}"></header>
-<main>
+<main class="container">
     <h2>Бюджеты на месяц</h2>
 
-    <p th:if="${error}" style="color: red;" th:text="${error}"></p>
+    <p th:if="${error}" class="neg" th:text="${error}"></p>
 
-    <form th:action="@{/budgets}" method="get">
+    <form th:action="@{/budgets}" method="get" class="filter">
         <label>Месяц: <input type="month" name="month" th:value="${month}" required></label>
         <button type="submit">Показать</button>
     </form>
@@ -23,7 +25,7 @@
         Сначала добавьте категорию в разделе <a th:href="@{/categories}">Категории</a>.
     </p>
 
-    <form th:action="@{/budgets}" method="post" th:unless="${#lists.isEmpty(categories)}">
+    <form th:action="@{/budgets}" method="post" class="filter" th:unless="${#lists.isEmpty(categories)}">
         <input type="hidden" name="yearMonth" th:value="${month}">
         <label>Категория:
             <select name="categoryId" required>
@@ -36,41 +38,45 @@
         <button type="submit">Задать бюджет</button>
     </form>
 
-    <table border="1" cellpadding="6" th:if="${not #lists.isEmpty(budgets)}">
-        <thead>
-        <tr>
-            <th>Категория</th>
-            <th>Лимит</th>
-            <th>Израсходовано</th>
-            <th>Остаток</th>
-            <th>Исполнение</th>
-            <th></th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr th:each="budget : ${budgets}">
-            <td th:text="${budget.categoryName}">Продукты</td>
-            <td th:text="${budget.limitAmount}">10000.00</td>
-            <td th:text="${budget.spent}">0.00</td>
-            <td th:text="${budget.remaining}">10000.00</td>
-            <td th:text="${budget.percent} + '%'"
-                th:style="${budget.percent > 100 ? 'color: red; font-weight: bold;' : ''}">0%</td>
-            <td>
-                <form th:action="@{/budgets/{id}/update(id=${budget.id})}" method="post" style="display: inline;">
-                    <input type="hidden" name="month" th:value="${month}">
-                    <input type="number" name="limitAmount" step="0.01" min="0.01"
-                           th:value="${budget.limitAmount}" required style="width: 100px;">
-                    <button type="submit">Изменить</button>
-                </form>
-                <form th:action="@{/budgets/{id}/delete(id=${budget.id})}" method="post" style="display: inline;"
-                      onsubmit="return confirm('Удалить бюджет?');">
-                    <input type="hidden" name="month" th:value="${month}">
-                    <button type="submit">Удалить</button>
-                </form>
-            </td>
-        </tr>
-        </tbody>
-    </table>
+    <div class="table-wrap" th:if="${not #lists.isEmpty(budgets)}">
+        <table>
+            <thead>
+            <tr>
+                <th>Категория</th>
+                <th class="num">Лимит</th>
+                <th class="num">Израсходовано</th>
+                <th class="num">Остаток</th>
+                <th class="num">Исполнение</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="budget : ${budgets}">
+                <td th:text="${budget.categoryName}">Продукты</td>
+                <td class="num" th:text="${budget.limitAmount}">10000.00</td>
+                <td class="num" th:text="${budget.spent}">0.00</td>
+                <td class="num" th:text="${budget.remaining}">10000.00</td>
+                <td class="num" th:text="${budget.percent} + '%'"
+                    th:classappend="${budget.percent > 100 ? 'neg' : ''}">0%</td>
+                <td>
+                    <div class="actions">
+                        <form th:action="@{/budgets/{id}/update(id=${budget.id})}" method="post">
+                            <input type="hidden" name="month" th:value="${month}">
+                            <input type="number" name="limitAmount" step="0.01" min="0.01"
+                                   th:value="${budget.limitAmount}" required>
+                            <button type="submit" class="outline">Изменить</button>
+                        </form>
+                        <form th:action="@{/budgets/{id}/delete(id=${budget.id})}" method="post"
+                              onsubmit="return confirm('Удалить бюджет?');">
+                            <input type="hidden" name="month" th:value="${month}">
+                            <button type="submit" class="outline secondary">Удалить</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
     <p th:if="${#lists.isEmpty(budgets)}">Бюджеты на этот месяц не заданы.</p>
 </main>
 </body>

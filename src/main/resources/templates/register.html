@@ -2,16 +2,21 @@
 <html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Регистрация</title>
+    <link rel="stylesheet" th:href="@{/css/pico.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body>
-<h2>Регистрация</h2>
-<p th:if="${error}" style="color: red;" th:text="${error}"></p>
-<form th:action="@{/register}" method="post">
-    <label>Email: <input type="email" name="email" required></label><br>
-    <label>Пароль: <input type="password" name="password" required></label><br>
-    <button type="submit">Зарегистрироваться</button>
-</form>
-<p><a th:href="@{/login}">Уже есть аккаунт? Войти</a></p>
+<main class="container narrow">
+    <h2>Регистрация</h2>
+    <p th:if="${error}" class="neg" th:text="${error}"></p>
+    <form th:action="@{/register}" method="post">
+        <label>Email: <input type="email" name="email" required></label>
+        <label>Пароль: <input type="password" name="password" required></label>
+        <button type="submit">Зарегистрироваться</button>
+    </form>
+    <p><a th:href="@{/login}">Уже есть аккаунт? Войти</a></p>
+</main>
 </body>
 </html>

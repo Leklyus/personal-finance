@@ -1,16 +1,23 @@
 <!DOCTYPE html>
 <html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <body>
-<header th:fragment="header">
-    <h1>Личные финансы</h1>
+<header th:fragment="header" class="container">
+    <nav>
+        <ul>
+            <li><a th:href="@{/}"><strong>Личные финансы</strong></a></li>
+        </ul>
+        <ul>
+            <li th:if="${currentUserEmail != null}">
+                <span class="muted" th:text="${currentUserEmail}">user@example.com</span>
+            </li>
+            <li>
+                <form th:action="@{/logout}" method="post" class="inline">
+                    <button type="submit" class="outline secondary">Выйти</button>
+                </form>
+            </li>
+        </ul>
+    </nav>
     <nav th:replace="~{fragments/nav :: menu}"></nav>
-    <div>
-        <span th:if="${currentUserEmail != null}"
-              th:text="${currentUserEmail}">user@example.com</span>
-        <form th:action="@{/logout}" method="post" style="display: inline;">
-            <button type="submit">Выйти</button>
-        </form>
-    </div>
 </header>
 </body>
 </html>

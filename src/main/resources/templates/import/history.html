@@ -4,32 +4,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>История импортов</title>
+    <link rel="stylesheet" th:href="@{/css/pico.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body>
 <header th:replace="~{fragments/header :: header}"></header>
-<main>
+<main class="container">
     <h2>История импортов</h2>
 
-    <table border="1" cellpadding="6" th:if="${not #lists.isEmpty(batches)}">
-        <thead>
-        <tr>
-            <th>Дата импорта</th>
-            <th>Файл</th>
-            <th>Добавлено</th>
-            <th>Затронуто дней</th>
-            <th>Ошибки</th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr th:each="batch : ${batches}">
-            <td th:text="${batch.importedAt}">2026-01-01T00:00</td>
-            <td th:text="${batch.filename}">test1.csv</td>
-            <td th:text="${batch.addedCount}">0</td>
-            <td th:text="${batch.touchedDaysCount}">0</td>
-            <td th:text="${batch.errorCount}">0</td>
-        </tr>
-        </tbody>
-    </table>
+    <div class="table-wrap" th:if="${not #lists.isEmpty(batches)}">
+        <table>
+            <thead>
+            <tr>
+                <th>Дата импорта</th>
+                <th>Файл</th>
+                <th class="num">Добавлено</th>
+                <th class="num">Затронуто дней</th>
+                <th class="num">Ошибки</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="batch : ${batches}">
+                <td th:text="${batch.importedAt}">2026-01-01T00:00</td>
+                <td th:text="${batch.filename}">test1.csv</td>
+                <td class="num" th:text="${batch.addedCount}">0</td>
+                <td class="num" th:text="${batch.touchedDaysCount}">0</td>
+                <td class="num" th:text="${batch.errorCount}">0</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
     <p th:if="${#lists.isEmpty(batches)}">Импортов ещё не было.</p>
     <p><a th:href="@{/import}">Новый импорт</a></p>
 </main>

@@ -2,18 +2,23 @@
 <html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Вход</title>
+    <link rel="stylesheet" th:href="@{/css/pico.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body>
-<h2>Вход</h2>
-<p th:if="${param.error}" style="color: red;">Неверный логин или пароль</p>
-<p th:if="${param.logout}" style="color: green;">Вы вышли из системы</p>
-<p th:if="${param.registered}" style="color: green;">Регистрация успешна. Войдите.</p>
-<form th:action="@{/login}" method="post">
-    <label>Логин: <input type="text" name="username"></label><br>
-    <label>Пароль: <input type="password" name="password"></label><br>
-    <button type="submit">Войти</button>
-</form>
-<p><a th:href="@{/register}">Зарегистрироваться</a></p>
+<main class="container narrow">
+    <h2>Вход</h2>
+    <p th:if="${param.error}" class="neg">Неверный логин или пароль</p>
+    <p th:if="${param.logout}" class="pos">Вы вышли из системы</p>
+    <p th:if="${param.registered}" class="pos">Регистрация успешна. Войдите.</p>
+    <form th:action="@{/login}" method="post">
+        <label>Логин: <input type="text" name="username"></label>
+        <label>Пароль: <input type="password" name="password"></label>
+        <button type="submit">Войти</button>
+    </form>
+    <p><a th:href="@{/register}">Зарегистрироваться</a></p>
+</main>
 </body>
 </html>

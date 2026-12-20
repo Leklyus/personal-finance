@@ -4,16 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Операции</title>
+    <link rel="stylesheet" th:href="@{/css/pico.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body>
 <header th:replace="~{fragments/header :: header}"></header>
-<main>
+<main class="container">
     <h2>Мои операции</h2>
 
-    <p th:if="${message}" style="color: green;" th:text="${message}"></p>
-    <p th:if="${error}" style="color: red;" th:text="${error}"></p>
+    <p th:if="${message}" class="pos" th:text="${message}"></p>
+    <p th:if="${error}" class="neg" th:text="${error}"></p>
 
-    <form th:action="@{/operations}" method="get">
+    <form th:action="@{/operations}" method="get" class="filter">
         <label>Счёт:
             <select name="accountId">
                 <option value="">Все счета</option>
@@ -26,45 +28,51 @@
         <button type="submit">Показать</button>
     </form>
 
-    <p>Категория задаётся отдельно для каждой операции. Разметьте импортированные
+    <p class="muted">Категория задаётся отдельно для каждой операции. Разметьте импортированные
         операции (у них категория «—») и нажмите «Сохранить».</p>
 
-    <table border="1" cellpadding="6" th:if="${not #lists.isEmpty(operations)}">
-        <thead>
-        <tr>
-            <th>Дата</th>
-            <th>Счёт</th>
-            <th>Описание</th>
-            <th>Тип</th>
-            <th>Сумма</th>
-            <th>Категория</th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr th:each="operation : ${operations}">
-            <td th:text="${operation.operationDate}">2026-01-01</td>
-            <td th:text="${operation.account != null ? operation.account.name : '—'}">Наличные</td>
-            <td th:text="${operation.description}">Покупка</td>
-            <td th:text="${operation.type == 'INCOME' ? 'Доход' : (operation.type == 'TRANSFER' ? 'Перевод' : 'Расход')}">Расход</td>
-            <td th:text="${operation.amount}">0.00</td>
-            <td>
-                <form th:action="@{/operations/{id}(id=${operation.id})}" method="post"
-                      th:unless="${operation.type == 'TRANSFER'}">
-                    <select name="categoryId">
-                        <option value="" th:selected="${operation.category == null}">— без категории —</option>
-                        <option th:each="category : ${categories}"
-                                th:value="${category.id}"
-                                th:text="${category.name}"
-                                th:selected="${operation.category != null and operation.category.id == category.id}">Продукты</option>
-                    </select>
-                    <input type="hidden" name="description" th:value="${operation.description}">
-                    <button type="submit">Сохранить</button>
-                </form>
-                <span th:if="${operation.type == 'TRANSFER'}">—</span>
-            </td>
-        </tr>
-        </tbody>
-    </table>
+    <div class="table-wrap" th:if="${not #lists.isEmpty(operations)}">
+        <table>
+            <thead>
+            <tr>
+                <th>Дата</th>
+                <th>Счёт</th>
+                <th>Описание</th>
+                <th>Тип</th>
+                <th class="num">Сумма</th>
+                <th>Категория</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="operation : ${operations}">
+                <td th:text="${operation.operationDate}">2026-01-01</td>
+                <td th:text="${operation.account != null ? operation.account.name : '—'}">Наличные</td>
+                <td th:text="${operation.description}">Покупка</td>
+                <td th:switch="${operation.type}">
+                    <span th:case="'INCOME'" class="pos">Доход</span>
+                    <span th:case="'TRANSFER'" class="muted">Перевод</span>
+                    <span th:case="*" class="neg">Расход</span>
+                </td>
+                <td class="num" th:text="${operation.amount}">0.00</td>
+                <td>
+                    <form th:action="@{/operations/{id}(id=${operation.id})}" method="post" class="actions"
+                          th:unless="${operation.type == 'TRANSFER'}">
+                        <select name="categoryId">
+                            <option value="" th:selected="${operation.category == null}">— без категории —</option>
+                            <option th:each="category : ${categories}"
+                                    th:value="${category.id}"
+                                    th:text="${category.name}"
+                                    th:selected="${operation.category != null and operation.category.id == category.id}">Продукты</option>
+                        </select>
+                        <input type="hidden" name="description" th:value="${operation.description}">
+                        <button type="submit" class="outline">Сохранить</button>
+                    </form>
+                    <span th:if="${operation.type == 'TRANSFER'}" class="muted">—</span>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
     <p th:if="${#lists.isEmpty(operations)}">Операций пока нет. Импортируйте выписку в разделе «Импорт».</p>
 </main>
 </body>

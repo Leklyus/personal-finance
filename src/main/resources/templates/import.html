@@ -4,19 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Импорт CSV</title>
+    <link rel="stylesheet" th:href="@{/css/pico.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body>
 <header th:replace="~{fragments/header :: header}"></header>
-<main>
+<main class="container">
     <h2>Импорт банковской выписки</h2>
 
-    <p th:if="${error}" style="color: red;" th:text="${error}"></p>
+    <p th:if="${error}" class="neg" th:text="${error}"></p>
 
     <p th:if="${#lists.isEmpty(accounts)}">
         Сначала добавьте счёт в разделе <a th:href="@{/accounts}">Счета</a>.
     </p>
 
-    <p>Категория при импорте не задаётся — операции можно разметить вручную
+    <p class="muted">Категория при импорте не задаётся — операции можно разметить вручную
         на странице <a th:href="@{/operations}">Операции</a> после импорта.</p>
 
     <form th:action="@{/import}" method="post" enctype="multipart/form-data"
@@ -27,8 +29,8 @@
                         th:value="${account.id}"
                         th:text="${account.name}">Наличные</option>
             </select>
-        </label><br>
-        <label>Файл CSV: <input type="file" name="file" accept=".csv" required></label><br>
+        </label>
+        <label>Файл CSV: <input type="file" name="file" accept=".csv" required></label>
         <button type="submit">Импортировать</button>
     </form>
 

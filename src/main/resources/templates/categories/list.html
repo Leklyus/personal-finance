@@ -4,38 +4,42 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Категории</title>
+    <link rel="stylesheet" th:href="@{/css/pico.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body>
 <header th:replace="~{fragments/header :: header}"></header>
-<main>
+<main class="container">
     <h2>Мои категории</h2>
 
-    <p th:if="${error}" style="color: red;" th:text="${error}"></p>
+    <p th:if="${error}" class="neg" th:text="${error}"></p>
 
-    <form th:action="@{/categories}" method="post">
+    <form th:action="@{/categories}" method="post" class="filter">
         <label>Название: <input type="text" name="name" required></label>
         <button type="submit">Добавить категорию</button>
     </form>
 
-    <table border="1" cellpadding="6" th:if="${not #lists.isEmpty(categories)}">
-        <thead>
-        <tr>
-            <th>Название</th>
-            <th></th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr th:each="category : ${categories}">
-            <td th:text="${category.name}">Продукты</td>
-            <td>
-                <form th:action="@{/categories/{id}/delete(id=${category.id})}" method="post"
-                      onsubmit="return confirm('Удалить категорию?');">
-                    <button type="submit">Удалить</button>
-                </form>
-            </td>
-        </tr>
-        </tbody>
-    </table>
+    <div class="table-wrap" th:if="${not #lists.isEmpty(categories)}">
+        <table>
+            <thead>
+            <tr>
+                <th>Название</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="category : ${categories}">
+                <td th:text="${category.name}">Продукты</td>
+                <td>
+                    <form th:action="@{/categories/{id}/delete(id=${category.id})}" method="post"
+                          onsubmit="return confirm('Удалить категорию?');">
+                        <button type="submit" class="outline secondary">Удалить</button>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
     <p th:if="${#lists.isEmpty(categories)}">У вас пока нет категорий. Добавьте первую категорию.</p>
 </main>
 </body>

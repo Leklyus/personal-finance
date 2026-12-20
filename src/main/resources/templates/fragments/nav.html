@@ -2,13 +2,15 @@
 <html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <body>
 <nav th:fragment="menu">
-    <a th:href="@{/}">Главная</a>
-    <a th:href="@{/accounts}">Счета</a>
-    <a th:href="@{/categories}">Категории</a>
-    <a th:href="@{/operations}">Операции</a>
-    <a th:href="@{/import}">Импорт</a>
-    <a th:href="@{/budgets}">Бюджеты</a>
-    <a th:href="@{/reports/monthly}">Отчёты</a>
+    <ul>
+        <li><a th:href="@{/}">Главная</a></li>
+        <li><a th:href="@{/accounts}">Счета</a></li>
+        <li><a th:href="@{/categories}">Категории</a></li>
+        <li><a th:href="@{/operations}">Операции</a></li>
+        <li><a th:href="@{/import}">Импорт</a></li>
+        <li><a th:href="@{/budgets}">Бюджеты</a></li>
+        <li><a th:href="@{/reports/monthly}">Отчёты</a></li>
+    </ul>
 </nav>
 </body>
 </html>
