@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,40 +91,24 @@ public class ImportService {
             LocalDate date = entry.getKey();
             List<CsvParser.CsvRow> rows = entry.getValue();
 
-            // Мультимножество операций дня из файла.
-            Map<OperationKey, Integer> fileCounts = new HashMap<>();
-            for (CsvParser.CsvRow row : rows) {
-                fileCounts.merge(new OperationKey(row.amount(), row.description()), 1, Integer::sum);
-            }
-
-            // Мультимножество уже существующих операций дня в БД.
             List<Operation> existing = operationRepository.findByAccountAndDate(userId, accountId, date);
-            Map<OperationKey, Integer> dbCounts = new HashMap<>();
-            for (Operation op : existing) {
-                dbCounts.merge(new OperationKey(op.getAmount(), op.getDescription()), 1, Integer::sum);
-            }
+            List<CsvParser.CsvRow> toAdd = selectOperationsToAdd(rows, existing);
 
             // Добавляем только недостающие копии. Ничего не удаляем.
-            boolean dayTouched = false;
-            for (Map.Entry<OperationKey, Integer> fileEntry : fileCounts.entrySet()) {
-                OperationKey key = fileEntry.getKey();
-                int missing = fileEntry.getValue() - dbCounts.getOrDefault(key, 0);
-                for (int i = 0; i < missing; i++) {
-                    Operation op = new Operation();
-                    op.setUserId(userId);
-                    op.setAccount(account);
-                    op.setCategory(null);
-                    op.setOperationDate(date);
-                    op.setAmount(key.amount());
-                    op.setDescription(key.description());
-                    op.setType(key.amount().compareTo(BigDecimal.ZERO) > 0 ? "INCOME" : "EXPENSE");
-                    op.setImportBatch(batch);
-                    operationRepository.save(op);
-                    added++;
-                    dayTouched = true;
-                }
+            for (CsvParser.CsvRow row : toAdd) {
+                Operation op = new Operation();
+                op.setUserId(userId);
+                op.setAccount(account);
+                op.setCategory(null);
+                op.setOperationDate(date);
+                op.setAmount(row.amount());
+                op.setDescription(row.description());
+                op.setType(row.amount().compareTo(BigDecimal.ZERO) > 0 ? "INCOME" : "EXPENSE");
+                op.setImportBatch(batch);
+                operationRepository.save(op);
+                added++;
             }
-            if (dayTouched) {
+            if (!toAdd.isEmpty()) {
                 touchedDays++;
             }
         }
@@ -136,5 +121,40 @@ public class ImportService {
         transferMatcher.matchTransfers(userId);
 
         return new ImportResult(added, touchedDays, parsed.errorRows());
+    }
+
+    /**
+     * Выбирает из операций дня, прочитанных из файла, только те, которых не хватает
+     * относительно уже существующих операций дня в БД.
+     *
+     * <p>Обе стороны рассматриваются как мультимножества (ключ — сумма + описание).
+     * Для каждого ключа добавляется {@code delta = max(0, count_файл − count_БД)}
+     * копий. Существующие операции при этом не удаляются и не изменяются.
+     *
+     * @param fileRows операции дня из файла
+     * @param existing операции дня, уже сохранённые в БД по этому счёту
+     * @return операции из файла, которые нужно добавить (ничего не удаляется)
+     */
+    public List<CsvParser.CsvRow> selectOperationsToAdd(List<CsvParser.CsvRow> fileRows,
+                                                        List<Operation> existing) {
+        // Мультимножество уже существующих операций дня в БД.
+        Map<OperationKey, Integer> dbCounts = new HashMap<>();
+        for (Operation op : existing) {
+            dbCounts.merge(new OperationKey(op.getAmount(), op.getDescription()), 1, Integer::sum);
+        }
+
+        // Оставляем только недостающие копии.
+        List<CsvParser.CsvRow> toAdd = new ArrayList<>();
+        for (CsvParser.CsvRow row : fileRows) {
+            OperationKey key = new OperationKey(row.amount(), row.description());
+            int dbCount = dbCounts.getOrDefault(key, 0);
+            if (dbCount > 0) {
+                // Эта копия уже есть в БД — «погашаем» её и пропускаем.
+                dbCounts.put(key, dbCount - 1);
+            } else {
+                toAdd.add(row);
+            }
+        }
+        return toAdd;
     }
 }

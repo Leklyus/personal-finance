@@ -211,6 +211,116 @@ class ImportServiceTest {
         Mockito.verify(transferMatcher, Mockito.never()).matchTransfers(Mockito.anyLong());
     }
 
+    // ---------- selectOperationsToAdd (выбор операций к добавлению) ----------
+
+    @Test
+    void selectFromEmptyFileReturnsNothing() {
+        List<CsvParser.CsvRow> toAdd = importService.selectOperationsToAdd(
+                List.of(), List.of(operation("-180.00", "Кофе")));
+
+        assertThat(toAdd).isEmpty();
+    }
+
+    @Test
+    void selectIntoEmptyDatabaseReturnsAllFileRows() {
+        List<CsvParser.CsvRow> rows = List.of(
+                csvRow("2026-06-01", "-180.00", "Кофе"),
+                csvRow("2026-06-01", "+200.00", "Кэшбэк"));
+
+        List<CsvParser.CsvRow> toAdd = importService.selectOperationsToAdd(rows, List.of());
+
+        assertThat(toAdd).containsExactlyElementsOf(rows);
+    }
+
+    @Test
+    void selectSkipsRowsAlreadyPresentInDatabase() {
+        List<CsvParser.CsvRow> rows = List.of(
+                csvRow("2026-06-01", "-180.00", "Кофе"),
+                csvRow("2026-06-01", "+200.00", "Кэшбэк"));
+
+        List<CsvParser.CsvRow> toAdd = importService.selectOperationsToAdd(rows,
+                List.of(operation("-180.00", "Кофе"), operation("+200.00", "Кэшбэк")));
+
+        assertThat(toAdd).isEmpty();
+    }
+
+    @Test
+    void selectReturnsOnlyMissingDuplicates() {
+        // В файле 3 кофе, в БД — 2. Добавить нужно ровно одну копию.
+        List<CsvParser.CsvRow> rows = List.of(
+                csvRow("2026-06-01", "-180.00", "Кофе"),
+                csvRow("2026-06-01", "-180.00", "Кофе"),
+                csvRow("2026-06-01", "-180.00", "Кофе"));
+
+        List<CsvParser.CsvRow> toAdd = importService.selectOperationsToAdd(rows,
+                List.of(operation("-180.00", "Кофе"), operation("-180.00", "Кофе")));
+
+        assertThat(toAdd).hasSize(1);
+        assertThat(toAdd.getFirst().description()).isEqualTo("Кофе");
+        assertThat(toAdd.getFirst().amount()).isEqualByComparingTo("-180.00");
+    }
+
+    @Test
+    void selectReturnsNothingWhenDatabaseHasMoreCopiesThanFile() {
+        // В файле 1 кофе, в БД — 3. Ничего добавлять нельзя, ничего не удаляем.
+        List<CsvParser.CsvRow> rows = List.of(csvRow("2026-06-01", "-180.00", "Кофе"));
+
+        List<CsvParser.CsvRow> toAdd = importService.selectOperationsToAdd(rows,
+                List.of(operation("-180.00", "Кофе"),
+                        operation("-180.00", "Кофе"),
+                        operation("-180.00", "Кофе")));
+
+        assertThat(toAdd).isEmpty();
+    }
+
+    @Test
+    void selectDistinguishesOperationsByDescription() {
+        List<CsvParser.CsvRow> rows = List.of(csvRow("2026-06-01", "-100.00", "Кофе"));
+
+        List<CsvParser.CsvRow> toAdd = importService.selectOperationsToAdd(rows,
+                List.of(operation("-100.00", "Чай")));
+
+        assertThat(toAdd).hasSize(1);
+        assertThat(toAdd.getFirst().description()).isEqualTo("Кофе");
+    }
+
+    @Test
+    void selectNormalizesAmountScale() {
+        // Сумма в файле -180.0, в БД -180.00: это одна и та же операция.
+        List<CsvParser.CsvRow> rows = List.of(csvRow("2026-06-01", "-180.0", "Кофе"));
+
+        List<CsvParser.CsvRow> toAdd = importService.selectOperationsToAdd(rows,
+                List.of(operation("-180.00", "Кофе")));
+
+        assertThat(toAdd).isEmpty();
+    }
+
+    @Test
+    void selectResultIsIndependentOfOrder() {
+        List<CsvParser.CsvRow> rows = List.of(
+                csvRow("2026-06-01", "-50.00", "Чай"),
+                csvRow("2026-06-01", "-180.00", "Кофе"));
+
+        List<CsvParser.CsvRow> toAdd = importService.selectOperationsToAdd(rows,
+                List.of(operation("-180.00", "Кофе")));
+
+        assertThat(toAdd).hasSize(1);
+        assertThat(toAdd.getFirst().description()).isEqualTo("Чай");
+    }
+
+    // ---------- Вспомогательные методы ----------
+
+    private static CsvParser.CsvRow csvRow(String date, String amount, String description) {
+        return new CsvParser.CsvRow(LocalDate.parse(date), new BigDecimal(amount), description);
+    }
+
+    private static Operation operation(String amount, String description) {
+        Operation op = new Operation();
+        op.setAmount(new BigDecimal(amount));
+        op.setDescription(description);
+        return op;
+    }
+
     /**
      * Настраивает findByAccountAndDate: за день накапливаются операции с указанными суммой/описанием.
      */
