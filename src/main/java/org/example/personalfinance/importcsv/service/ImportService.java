@@ -24,15 +24,18 @@ public class ImportService {
     private final OperationRepository operationRepository;
     private final AccountRepository accountRepository;
     private final TransferMatcher transferMatcher;
+    private final DayLock dayLock;
 
     public ImportService(ImportBatchRepository importBatchRepository,
                          OperationRepository operationRepository,
                          AccountRepository accountRepository,
-                         TransferMatcher transferMatcher) {
+                         TransferMatcher transferMatcher,
+                         DayLock dayLock) {
         this.importBatchRepository = importBatchRepository;
         this.operationRepository = operationRepository;
         this.accountRepository = accountRepository;
         this.transferMatcher = transferMatcher;
+        this.dayLock = dayLock;
     }
 
     public record ImportResult(int added, int touchedDays, int errors) {}
@@ -60,6 +63,10 @@ public class ImportService {
      * {@code category_id = NULL} и размечаются пользователем вручную после импорта.
      * Это позволяет разнородным операциям одного файла (например, зарплата и кофе)
      * иметь разные категории.
+     *
+     * <p>Параллельные импорты по одному {@code (счёт, день)} сериализуются
+     * advisory-lock'ом PostgreSQL (см. {@link DayLock} и SPEC 4.6.5): дельта дня
+     * вычисляется под блокировкой, поэтому два импорта не могут задвоить операции.
      */
     @Transactional(rollbackFor = Exception.class)
     public ImportResult importCsv(Long userId, Long accountId,
@@ -90,6 +97,10 @@ public class ImportService {
         for (Map.Entry<LocalDate, List<CsvParser.CsvRow>> entry : grouped.entrySet()) {
             LocalDate date = entry.getKey();
             List<CsvParser.CsvRow> rows = entry.getValue();
+
+            // Сериализуем параллельные импорты того же (счёт, день): дельта ниже
+            // вычисляется под блокировкой, поэтому второй импорт увидит операции первого.
+            dayLock.lock(accountId, date);
 
             List<Operation> existing = operationRepository.findByAccountAndDate(userId, accountId, date);
             List<CsvParser.CsvRow> toAdd = selectOperationsToAdd(rows, existing);

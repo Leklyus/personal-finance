@@ -310,7 +310,9 @@ class TransferMatchingRequirementsTest {
 
         TransferMatcher realMatcher = new TransferMatcher(ops, groups);
         org.example.personalfinance.importcsv.service.ImportService importService =
-                new org.example.personalfinance.importcsv.service.ImportService(batches, ops, accounts, realMatcher);
+                new org.example.personalfinance.importcsv.service.ImportService(
+                        batches, ops, accounts, realMatcher,
+                        Mockito.mock(org.example.personalfinance.importcsv.service.DayLock.class));
 
         // Первый импорт: списание с кошелька и зачисление на карту → перевод найден.
         importService.importCsv(userId, accountA.getId(), "wallet.csv",

@@ -5,6 +5,7 @@ import org.example.personalfinance.account.repository.AccountRepository;
 import org.example.personalfinance.importcsv.entity.ImportBatch;
 import org.example.personalfinance.importcsv.parser.CsvParser;
 import org.example.personalfinance.importcsv.repository.ImportBatchRepository;
+import org.example.personalfinance.importcsv.service.DayLock;
 import org.example.personalfinance.importcsv.service.ImportService;
 import org.example.personalfinance.operation.entity.Operation;
 import org.example.personalfinance.operation.repository.OperationRepository;
@@ -32,6 +33,7 @@ class ImportServiceTest {
     private OperationRepository operationRepository;
     private AccountRepository accountRepository;
     private TransferMatcher transferMatcher;
+    private DayLock dayLock;
     private ImportService importService;
 
     /**
@@ -45,9 +47,10 @@ class ImportServiceTest {
         operationRepository = Mockito.mock(OperationRepository.class);
         accountRepository = Mockito.mock(AccountRepository.class);
         transferMatcher = Mockito.mock(TransferMatcher.class);
+        dayLock = Mockito.mock(DayLock.class);
 
         importService = new ImportService(importBatchRepository, operationRepository,
-                accountRepository, transferMatcher);
+                accountRepository, transferMatcher, dayLock);
 
         Mockito.when(accountRepository.findByIdAndUserId(accountId, userId))
                 .thenReturn(Optional.of(new Account()));
@@ -258,6 +261,30 @@ class ImportServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
 
         Mockito.verify(transferMatcher, Mockito.never()).matchTransfers(Mockito.anyLong());
+    }
+
+    // ---------- Сериализация импорта дня (SPEC 4.6.5, конкурентность) ----------
+
+    @Test
+    void locksDayBeforeReadingExistingOperations() {
+        // Два дня в файле — на каждый должен быть взят advisory-lock ДО чтения операций дня.
+        givenExisting("2026-06-01", "-180.00", "Кофе", 0);
+        givenExisting("2026-06-02", "-50.00", "Чай", 0);
+
+        String csv = "date;amount;description\n"
+                + "2026-06-01;-180.00;Кофе\n"
+                + "2026-06-02;-50.00;Чай\n";
+        importService.importCsv(userId, accountId, "days.csv", csv);
+
+        Mockito.verify(dayLock).lock(accountId, LocalDate.of(2026, 6, 1));
+        Mockito.verify(dayLock).lock(accountId, LocalDate.of(2026, 6, 2));
+
+        // Блокировка дня берётся раньше чтения существующих операций — иначе дельта
+        // дня не была бы защищена от параллельного импорта.
+        org.mockito.InOrder inOrder = Mockito.inOrder(dayLock, operationRepository);
+        inOrder.verify(dayLock).lock(accountId, LocalDate.of(2026, 6, 1));
+        inOrder.verify(operationRepository)
+                .findByAccountAndDate(userId, accountId, LocalDate.of(2026, 6, 1));
     }
 
     // ---------- selectOperationsToAdd (выбор операций к добавлению) ----------
