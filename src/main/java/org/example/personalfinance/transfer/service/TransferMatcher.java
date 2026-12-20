@@ -108,17 +108,23 @@ public class TransferMatcher {
     /**
      * Разрывает пару переводов: обе операции возвращаются в статус INCOME/EXPENSE,
      * transfer_group_id очищается.
+     *
+     * <p>Операция ищется в пределах владельца {@code userId} — чужой перевод
+     * разорвать нельзя (изоляция данных, см. SPEC 4.1).
+     *
+     * @throws IllegalArgumentException если операция не найдена или принадлежит другому пользователю
      */
     @Transactional
-    public void breakTransfer(Long operationId) {
+    public void breakTransfer(Long operationId, Long userId) {
         Operation operation = operationRepository.findById(operationId)
+                .filter(op -> op.getUserId().equals(userId))
                 .orElseThrow(() -> new IllegalArgumentException("Operation not found"));
 
         if (!"TRANSFER".equals(operation.getType()) || operation.getTransferGroupId() == null) {
             return;
         }
 
-        restoreGroup(operation.getUserId(), operation.getTransferGroupId());
+        restoreGroup(userId, operation.getTransferGroupId());
     }
 
     /**

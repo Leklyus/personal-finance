@@ -220,7 +220,7 @@ class TransferMatchingRequirementsTest {
         Mockito.when(operationRepository.findByUserIdAndTransferGroupId(userId, groupId))
                 .thenReturn(List.of(debit, credit));
 
-        matcher.breakTransfer(1L);
+        matcher.breakTransfer(1L, userId);
 
         assertThat(debit.getType()).isEqualTo("EXPENSE");
         assertThat(credit.getType()).isEqualTo("INCOME");
@@ -233,9 +233,24 @@ class TransferMatchingRequirementsTest {
         Operation expense = operation(1L, -5000, "Обычный расход", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
         Mockito.when(operationRepository.findById(1L)).thenReturn(java.util.Optional.of(expense));
 
-        matcher.breakTransfer(1L);
+        matcher.breakTransfer(1L, userId);
 
         assertThat(expense.getType()).isEqualTo("EXPENSE");
+        Mockito.verify(operationRepository, Mockito.never())
+                .findByUserIdAndTransferGroupId(Mockito.anyLong(), Mockito.any());
+    }
+
+    @Test
+    void breakTransferRejectsOperationOfAnotherUser() {
+        // Операция принадлежит другому пользователю (userId = 1L), запрос идёт от userId = 2L.
+        Operation debit = operation(1L, -5000, "Чужой перевод", LocalDate.of(2026, 6, 1), accountA, "TRANSFER");
+        debit.setTransferGroupId(UUID.randomUUID());
+        Mockito.when(operationRepository.findById(1L)).thenReturn(java.util.Optional.of(debit));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> matcher.breakTransfer(1L, 2L))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(debit.getType()).isEqualTo("TRANSFER");
         Mockito.verify(operationRepository, Mockito.never())
                 .findByUserIdAndTransferGroupId(Mockito.anyLong(), Mockito.any());
     }

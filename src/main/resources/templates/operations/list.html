@@ -67,7 +67,10 @@
                         <input type="hidden" name="description" th:value="${operation.description}">
                         <button type="submit" class="outline">Сохранить</button>
                     </form>
-                    <span th:if="${operation.type == 'TRANSFER'}" class="muted">—</span>
+                    <form th:action="@{/operations/{id}/break-transfer(id=${operation.id})}" method="post"
+                          th:if="${operation.type == 'TRANSFER'}">
+                        <button type="submit" class="outline">Это не перевод</button>
+                    </form>
                 </td>
             </tr>
             </tbody>
