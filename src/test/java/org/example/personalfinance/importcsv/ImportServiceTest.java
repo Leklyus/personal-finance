@@ -124,6 +124,55 @@ class ImportServiceTest {
     }
 
     @Test
+    void annualCoffeeStatementAddsMissingCopiesMonthByMonth() {
+        // Годовая выписка: по 2 кофе первого числа каждого месяца уже в БД (утренняя выписка).
+        for (int month = 1; month <= 12; month++) {
+            givenExisting(String.format("2026-%02d-01", month), "-180.00", "Кофе", 2);
+        }
+
+        // Импортируем вечернюю годовую выписку: по 3 кофе первого числа каждого месяца.
+        StringBuilder csv = new StringBuilder("date;amount;description\n");
+        for (int month = 1; month <= 12; month++) {
+            for (int i = 0; i < 3; i++) {
+                csv.append(String.format("2026-%02d-01;-180.00;Кофе\n", month));
+            }
+        }
+
+        ImportService.ImportResult result = importService.importCsv(
+                userId, accountId, "annual-evening.csv", csv.toString());
+
+        // За каждый из 12 месяцев добавляется ровно одна недостающая копия.
+        assertThat(result.added()).isEqualTo(12);
+        assertThat(result.touchedDays()).isEqualTo(12);
+        // Ничего не удаляется — слияние дня работает на всём годовом периоде.
+        Mockito.verify(operationRepository, Mockito.never()).deleteAll(Mockito.any());
+    }
+
+    @Test
+    void olderAnnualCoffeeStatementDoesNotDeleteNewerOperations() {
+        // В БД — вечерняя годовая выписка: по 3 кофе первого числа каждого месяца.
+        for (int month = 1; month <= 12; month++) {
+            givenExisting(String.format("2026-%02d-01", month), "-180.00", "Кофе", 3);
+        }
+
+        // Импортируем более старую (неполную) утреннюю выписку: по 2 кофе первого числа.
+        StringBuilder csv = new StringBuilder("date;amount;description\n");
+        for (int month = 1; month <= 12; month++) {
+            for (int i = 0; i < 2; i++) {
+                csv.append(String.format("2026-%02d-01;-180.00;Кофе\n", month));
+            }
+        }
+
+        ImportService.ImportResult result = importService.importCsv(
+                userId, accountId, "annual-morning.csv", csv.toString());
+
+        // Ничего не добавляется и ничего не удаляется: третья операция каждого месяца сохраняется.
+        assertThat(result.added()).isZero();
+        assertThat(result.touchedDays()).isZero();
+        Mockito.verify(operationRepository, Mockito.never()).deleteAll(Mockito.any());
+    }
+
+    @Test
     void reimportOfSameFileIsIdempotent() {
         givenExisting("2026-06-01", "-180.00", "Кофе", 2);
         givenExisting("2026-06-01", "-50.00", "Чай", 1);

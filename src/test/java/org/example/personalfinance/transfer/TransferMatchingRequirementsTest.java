@@ -259,17 +259,82 @@ class TransferMatchingRequirementsTest {
 
     @Test
     void reimportOfSingleAccountStillMatchesTransfer() {
-        // Слияние дня не удаляет операции, поэтому повторный поиск собирает перевод заново.
-        Operation debit = operation(1L, -5000, "Списание", LocalDate.of(2026, 6, 1), accountA, "EXPENSE");
-        Operation credit = operation(2L, 5000, "Зачисление", LocalDate.of(2026, 6, 1), accountB, "INCOME");
-        Mockito.when(operationRepository.findUnassignedForTransfer(userId))
-                .thenReturn(new ArrayList<>(List.of(debit, credit)));
+        // Полноценный повторный импорт через ImportService: операции хранятся в памяти,
+        // повторный поиск переводов читает актуальное состояние «БД».
+        OperationRepository ops = Mockito.mock(OperationRepository.class);
+        TransferGroupRepository groups = Mockito.mock(TransferGroupRepository.class);
+        org.example.personalfinance.account.repository.AccountRepository accounts =
+                Mockito.mock(org.example.personalfinance.account.repository.AccountRepository.class);
+        org.example.personalfinance.importcsv.repository.ImportBatchRepository batches =
+                Mockito.mock(org.example.personalfinance.importcsv.repository.ImportBatchRepository.class);
 
-        matcher.matchTransfers(userId);
+        List<Operation> db = new ArrayList<>();
+        long[] nextId = {1L};
 
-        assertThat(debit.getType()).isEqualTo("TRANSFER");
-        assertThat(credit.getType()).isEqualTo("TRANSFER");
-        assertThat(debit.getTransferGroupId()).isEqualTo(credit.getTransferGroupId());
+        Mockito.when(accounts.findByIdAndUserId(accountA.getId(), userId))
+                .thenReturn(java.util.Optional.of(accountA));
+        Mockito.when(accounts.findByIdAndUserId(accountB.getId(), userId))
+                .thenReturn(java.util.Optional.of(accountB));
+
+        // Слияние дня читает операции дня по счёту из «БД».
+        Mockito.when(ops.findByAccountAndDate(Mockito.eq(userId), Mockito.anyLong(), Mockito.any(LocalDate.class)))
+                .thenAnswer(inv -> {
+                    Long accountId = inv.getArgument(1);
+                    LocalDate day = inv.getArgument(2);
+                    return db.stream()
+                            .filter(o -> o.getAccount().getId().equals(accountId)
+                                    && o.getOperationDate().equals(day))
+                            .toList();
+                });
+        // Кандидаты на перевод — только операции без привязки к переводу.
+        Mockito.when(ops.findUnassignedForTransfer(userId))
+                .thenAnswer(inv -> db.stream()
+                        .filter(o -> o.getTransferGroupId() == null && !"TRANSFER".equals(o.getType()))
+                        .toList());
+        Mockito.when(ops.save(Mockito.any(Operation.class))).thenAnswer(inv -> {
+            Operation op = inv.getArgument(0);
+            if (op.getId() == null) {
+                op.setId(nextId[0]++);
+                db.add(op);
+            }
+            return op;
+        });
+        Mockito.when(groups.save(Mockito.any(TransferGroup.class))).thenAnswer(inv -> {
+            TransferGroup g = inv.getArgument(0);
+            if (g.getId() == null) {
+                g.setId(UUID.randomUUID());
+            }
+            return g;
+        });
+        Mockito.when(batches.save(Mockito.any())).thenAnswer(inv -> inv.getArgument(0));
+
+        TransferMatcher realMatcher = new TransferMatcher(ops, groups);
+        org.example.personalfinance.importcsv.service.ImportService importService =
+                new org.example.personalfinance.importcsv.service.ImportService(batches, ops, accounts, realMatcher);
+
+        // Первый импорт: списание с кошелька и зачисление на карту → перевод найден.
+        importService.importCsv(userId, accountA.getId(), "wallet.csv",
+                "date;amount;description\n2026-06-01;-5000.00;Перевод на карту\n");
+        importService.importCsv(userId, accountB.getId(), "card.csv",
+                "date;amount;description\n2026-06-01;5000.00;Перевод с кошелька\n");
+
+        assertThat(db).hasSize(2);
+        assertThat(db).allSatisfy(op -> assertThat(op.getType()).isEqualTo("TRANSFER"));
+        UUID groupId = db.get(0).getTransferGroupId();
+        assertThat(groupId).isNotNull();
+        assertThat(db.get(1).getTransferGroupId()).isEqualTo(groupId);
+
+        // Повторный импорт выписки только по одному счёту: дублей нет, перевод остаётся TRANSFER.
+        org.example.personalfinance.importcsv.service.ImportService.ImportResult reimport =
+                importService.importCsv(userId, accountA.getId(), "wallet.csv",
+                        "date;amount;description\n2026-06-01;-5000.00;Перевод на карту\n");
+        assertThat(reimport.added()).isZero();
+
+        assertThat(db).hasSize(2);
+        assertThat(db).allSatisfy(op -> {
+            assertThat(op.getType()).isEqualTo("TRANSFER");
+            assertThat(op.getTransferGroupId()).isEqualTo(groupId);
+        });
     }
 
     // ---------- helpers ----------
