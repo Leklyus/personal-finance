@@ -1,0 +1,31 @@
+#!/bin/sh
+#
+# Пред-коммит хук (AGENTS.md §7.4, п.7).
+#
+# Запускает быстрые юнит-тесты перед коммитом и не даёт закоммитить код,
+# если тесты падают. Интеграционные тесты (Testcontainers) здесь намеренно
+# не запускаются — они медленные и требуют Docker; их гоняет `mvn verify`
+# в CI (см. AGENTS.md §7.4).
+#
+# Установка (один раз в клоне):
+#   git config core.hooksPath .githooks
+#
+# Обход в исключительном случае:
+#   SKIP_TESTS=1 git commit ...
+#
+set -e
+
+if [ "$SKIP_TESTS" = "1" ]; then
+    echo "[pre-commit] SKIP_TESTS=1 — тесты пропущены."
+    exit 0
+fi
+
+if ! command -v mvn >/dev/null 2>&1; then
+    echo "[pre-commit] Maven (mvn) не найден в PATH — пропускаю тесты."
+    echo "[pre-commit] Установите Maven или закоммитьте с SKIP_TESTS=1 (осознанно)."
+    exit 0
+fi
+
+echo "[pre-commit] Запуск юнит-тестов (mvn -q -Dtest='*Test' test)..."
+mvn -q -Dtest='*Test' test
+echo "[pre-commit] Тесты пройдены."

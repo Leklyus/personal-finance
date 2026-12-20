@@ -146,6 +146,59 @@
                     </execution>
                 </executions>
             </plugin>
+
+            <!--
+              Coverage-гейт (п.3): критичная логика (сервис/парсер импорта CSV,
+              сервис поиска переводов) должна быть покрыта тестами. Порог
+              проверяется на фазе verify, поэтому сборка падает при падении
+              покрытия критичной логики. Контроллеры, сущности и репозитории
+              в гейт не входят — это не бизнес-логика.
+            -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>CLASS</element>
+                                    <includes>
+                                        <include>org.example.personalfinance.importcsv.service.*</include>
+                                        <include>org.example.personalfinance.importcsv.parser.*</include>
+                                        <include>org.example.personalfinance.transfer.service.*</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 
