@@ -117,7 +117,7 @@
 - Явные правила в AGENTS.md
 - Явные правила в AGENTS.md
 - Локальный пред-коммит хук
-
+Ссылка на коммит: https://github.com/Leklyus/personal-finance/commit/9da8337f2cee5004669332476130b0e2310e0795
 
 # Промпты
 ## Prompt 1
